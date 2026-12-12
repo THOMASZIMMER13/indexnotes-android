@@ -21,6 +21,7 @@ data class Note(
   val updatedAt: Long,
   val pinned: Boolean = false,
   val deletedAt: Long? = null,
+  val locked: Boolean = false,
 )
 
 /**

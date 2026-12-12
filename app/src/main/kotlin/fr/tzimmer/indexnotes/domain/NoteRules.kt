@@ -18,6 +18,8 @@ fun displayTitle(
   fallback: String,
 ): String =
   note.title.trim().ifEmpty {
+    // une note verrouillée ne livre jamais sa première ligne comme titre
+    if (note.locked) return fallback
     note.body
       .lineSequence()
       .map { it.trim() }
@@ -29,6 +31,8 @@ fun excerpt(
   note: Note,
   maxLength: Int = 80,
 ): String {
+  // une note verrouillée ne montre rien de son texte
+  if (note.locked) return ""
   val lines =
     note.body
       .lineSequence()
@@ -49,7 +53,8 @@ fun matches(
 ): Boolean {
   val words = normalize(query).split(WHITESPACE).filter { it.isNotEmpty() }
   if (words.isEmpty()) return true
-  val haystack = normalize(note.title + "\n" + note.body)
+  // une note verrouillée ne se cherche que par son titre : son texte reste caché
+  val haystack = normalize(if (note.locked) note.title else note.title + "\n" + note.body)
   return words.all { haystack.contains(it) }
 }
 

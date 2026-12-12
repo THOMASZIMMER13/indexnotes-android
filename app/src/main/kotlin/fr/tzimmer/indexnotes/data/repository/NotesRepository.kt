@@ -118,6 +118,15 @@ class NotesRepository
 
     suspend fun deleteNote(id: String) = noteDao.moveToTrash(id, clock())
 
+    /** Verrouille ou déverrouille la note (l'empreinte ou le code du téléphone pour l'ouvrir). */
+    suspend fun setLocked(
+      id: String,
+      locked: Boolean,
+    ) {
+      val note = noteDao.get(id) ?: return
+      noteDao.upsert(note.copy(locked = locked, updatedAt = clock(), dirty = true))
+    }
+
     /** Une note restée vide (ni titre ni texte) quand on quitte l'éditeur n'est pas gardée. */
     suspend fun discardIfEmpty(id: String) {
       val note = noteDao.get(id) ?: return
@@ -218,4 +227,5 @@ internal fun NoteEntity.toNote() =
     updatedAt = updatedAt,
     pinned = pinned,
     deletedAt = deletedAt,
+    locked = locked,
   )

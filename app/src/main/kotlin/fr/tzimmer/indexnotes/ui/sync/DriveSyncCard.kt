@@ -13,6 +13,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -82,7 +83,10 @@ fun syncStateText(state: SyncState): String =
  * change) et les boutons utiles à cet état. Le consentement de Google s'ouvre au premier accès.
  */
 @Composable
-fun DriveSyncCard(viewModel: SyncViewModel = hiltViewModel()) {
+fun DriveSyncCard(
+  onOpenLog: () -> Unit,
+  viewModel: SyncViewModel = hiltViewModel(),
+) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val consent =
     rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
@@ -126,6 +130,8 @@ fun DriveSyncCard(viewModel: SyncViewModel = hiltViewModel()) {
           OutlinedButton(onClick = viewModel::disconnect) { Text(stringResource(R.string.sync_disconnect)) }
         }
       }
+      // toujours là : comprendre une synchronisation qui échoue
+      TextButton(onClick = onOpenLog) { Text(stringResource(R.string.log_open)) }
     }
   }
 }

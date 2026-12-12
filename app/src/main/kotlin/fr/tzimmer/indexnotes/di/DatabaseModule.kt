@@ -9,6 +9,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import fr.tzimmer.indexnotes.data.local.FolderDao
 import fr.tzimmer.indexnotes.data.local.IndexNotesDatabase
+import fr.tzimmer.indexnotes.data.local.MIGRATION_1_2
 import fr.tzimmer.indexnotes.data.local.NoteDao
 import javax.inject.Singleton
 
@@ -20,7 +21,11 @@ object DatabaseModule {
   @Singleton
   fun provideDatabase(
     @ApplicationContext context: Context,
-  ): IndexNotesDatabase = Room.databaseBuilder(context, IndexNotesDatabase::class.java, "indexnotes.db").build()
+  ): IndexNotesDatabase =
+    Room
+      .databaseBuilder(context, IndexNotesDatabase::class.java, "indexnotes.db")
+      .addMigrations(MIGRATION_1_2)
+      .build()
 
   @Provides
   fun provideFolderDao(database: IndexNotesDatabase): FolderDao = database.folderDao()

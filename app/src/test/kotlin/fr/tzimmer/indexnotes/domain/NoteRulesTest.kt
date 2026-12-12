@@ -35,6 +35,15 @@ class NoteRulesTest {
     }
 
     @Test
+    fun `a locked note is found by its title only, and shows no excerpt`() {
+      val locked = Note("1", null, "Codes", "le code de la porte est 1234", 0, 0, locked = true)
+
+      assertTrue(matches(locked, "codes"))
+      assertFalse(matches(locked, "porte"))
+      assertEquals("", excerpt(locked))
+    }
+
+    @Test
     fun `an empty search matches every note`() {
       assertTrue(matches(note("1"), "   "))
     }

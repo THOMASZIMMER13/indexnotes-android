@@ -17,6 +17,13 @@ IndexNotes est une application Android de prise de notes organisées en **dossie
 - **Hors ligne** : tout est enregistré sur le téléphone.
 - **Synchronisation Google Drive** : connexion avec le compte Google (accès limité aux seuls fichiers d'IndexNotes), un dossier « IndexNotes » dans votre Drive avec un fichier JSON par note et par dossier. Synchronisation à l'ouverture, quelques secondes après chaque modification, au retour du réseau et à la demande ; en cas de conflit, la modification la plus récente l'emporte. États affichés et lus par TalkBack : non connecté, en cours, synchronisé, hors ligne, erreur.
 
+- **Supprimées récemment** : dossiers et notes supprimés gardés 30 jours, avec restauration ou suppression définitive (aussi sur Drive).
+- **Listes à cocher** dans une note (format Markdown `- [ ]`), cochées d'un double-tap avec TalkBack.
+- **Dictée vocale** en français, ajoutée à la fin de la note.
+- **Partage** du texte et **export Markdown** d'une note.
+- **Verrouillage** d'une note par empreinte, visage ou code du téléphone : ni son texte ni un extrait ne s'affichent avant.
+- **Journal lisible** dans l'app (Dossiers partagés, puis « Voir le journal ») : synchronisations et erreurs, sans jeton ni contenu de note.
+
 ### Accessibilité
 - Chaque élément est lu avec un libellé clair en français : « Travail, 3 notes », « Projets, sous-dossier de niveau 2, 2 notes », « Courses, modifiée il y a 5 minutes, début du texte ».
 - Actions TalkBack sur chaque note (épingler, déplacer, supprimer) et chaque dossier.
@@ -24,7 +31,10 @@ IndexNotes est une application Android de prise de notes organisées en **dossie
 - Cibles tactiles d'au moins 48 dp, couleurs à fort contraste, thème clair et sombre.
 
 ### À venir
-- Notes épinglées dans les menus, « Supprimées récemment » (30 jours), listes à cocher, dictée vocale, export et partage, verrouillage par empreinte, mise à jour depuis l'app, journal lisible.
+- **Mise à jour depuis l'app**, quand le dépôt sera public (un dépôt privé exigerait un jeton GitHub dans l'APK).
+- **Partage de dossiers entre personnes** sur Google Drive.
+
+> Le verrouillage protège l'affichage sur le téléphone ; dans Google Drive, le fichier de la note reste lisible par votre compte.
 
 ## Architecture
 

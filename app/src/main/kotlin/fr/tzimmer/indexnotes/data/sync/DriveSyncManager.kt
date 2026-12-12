@@ -10,6 +10,7 @@ import com.squareup.moshi.Moshi
 import dagger.hilt.android.qualifiers.ApplicationContext
 import fr.tzimmer.indexnotes.data.local.FolderDao
 import fr.tzimmer.indexnotes.data.local.NoteDao
+import fr.tzimmer.indexnotes.data.log.AppLog
 import fr.tzimmer.indexnotes.domain.LocalRecord
 import fr.tzimmer.indexnotes.domain.RemoteRecord
 import fr.tzimmer.indexnotes.domain.SyncAction
@@ -74,6 +75,7 @@ class DriveSyncManager
     private val folderDao: FolderDao,
     private val noteDao: NoteDao,
     private val prefs: SyncPreferences,
+    private val log: AppLog,
     moshi: Moshi,
   ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -178,27 +180,40 @@ class DriveSyncManager
             }
 
             is AuthOutcome.Failed -> {
+              log.log("Synchronisation : autorisation Google refusée (${outcome.message})")
               _state.value = SyncState.Error(outcome.message, prefs.lastSyncAt)
               return
             }
           }
 
         try {
-          runSync(token)
+          val summary = runSync(token)
           val now = System.currentTimeMillis()
           prefs.lastSyncAt = now
           _state.value = SyncState.Synced(now)
+          log.log(
+            "Synchronisation terminée : ${summary.uploaded} envoyés, ${summary.downloaded} reçus, ${summary.deleted} effacés de Drive",
+          )
         } catch (error: DriveException) {
           // le dossier « IndexNotes » a été supprimé de Drive : il sera recréé la prochaine fois
           if (error.code == HTTP_NOT_FOUND) prefs.rootFolderId = null
+          log.log("Synchronisation : erreur Google Drive ${error.code} (${error.message})")
           _state.value = SyncState.Error(error.message ?: "Google Drive", prefs.lastSyncAt)
         } catch (error: IOException) {
+          log.log("Synchronisation interrompue : réseau (${error.javaClass.simpleName})")
           _state.value = SyncState.Offline(prefs.lastSyncAt)
         }
       }
     }
 
-    private suspend fun runSync(token: String) {
+    /** Ce qu'une synchronisation a transféré, pour le journal. */
+    private data class SyncSummary(
+      val uploaded: Int,
+      val downloaded: Int,
+      val deleted: Int,
+    )
+
+    private suspend fun runSync(token: String): SyncSummary {
       val root = prefs.rootFolderId ?: api.findOrCreateRootFolder(token).also { prefs.rootFolderId = it }
 
       val remote =
@@ -224,13 +239,19 @@ class DriveSyncManager
             LocalRecord(it.id, SyncKind.NOTE, it.updatedAt, it.dirty, empty = it.title.isBlank() && it.body.isBlank())
           }
 
-      for (action in planSync(local, kept)) {
+      val plan = planSync(local, kept)
+      for (action in plan) {
         when (action) {
           is SyncAction.Upload -> upload(token, root, action, folders, notes)
           is SyncAction.Download -> download(token, action)
           is SyncAction.MarkClean -> markClean(action.kind, action.id, action.updatedAt)
         }
       }
+      return SyncSummary(
+        uploaded = plan.count { it is SyncAction.Upload },
+        downloaded = plan.count { it is SyncAction.Download },
+        deleted = purged.size,
+      )
     }
 
     private suspend fun upload(

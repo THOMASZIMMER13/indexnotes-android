@@ -30,6 +30,8 @@ data class NotePayload(
   val updatedAt: Long,
   val pinned: Boolean = false,
   val deletedAt: Long? = null,
+  // absent des fichiers écrits avant le verrouillage : déverrouillée
+  val locked: Boolean = false,
 )
 
 /** Un fichier de Drive, tel que la liste le décrit (ses propriétés d'app identifient l'élément). */
@@ -50,6 +52,6 @@ fun FolderEntity.toPayload() = FolderPayload(id, parentId, name, createdAt, upda
 /** Reçu de Drive : à jour, donc plus « à synchroniser ». */
 fun FolderPayload.toEntity() = FolderEntity(id, parentId, name, createdAt, updatedAt, position, deletedAt, dirty = false)
 
-fun NoteEntity.toPayload() = NotePayload(id, folderId, title, body, createdAt, updatedAt, pinned, deletedAt)
+fun NoteEntity.toPayload() = NotePayload(id, folderId, title, body, createdAt, updatedAt, pinned, deletedAt, locked)
 
-fun NotePayload.toEntity() = NoteEntity(id, folderId, title, body, createdAt, updatedAt, pinned, deletedAt, dirty = false)
+fun NotePayload.toEntity() = NoteEntity(id, folderId, title, body, createdAt, updatedAt, pinned, deletedAt, dirty = false, locked = locked)

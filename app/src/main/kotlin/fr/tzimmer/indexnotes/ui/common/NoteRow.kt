@@ -40,10 +40,12 @@ fun NoteRow(
   val preview = excerpt(note)
   val date = relativeDate(note.updatedAt)
   val pinnedLabel = stringResource(R.string.pinned)
+  val lockedLabel = stringResource(R.string.locked)
   val openLabel = stringResource(R.string.action_open)
   val description =
     stringResource(R.string.note_a11y, title, date, preview).trimEnd(',', ' ') +
-      if (note.pinned) ", $pinnedLabel" else ""
+      (if (note.pinned) ", $pinnedLabel" else "") +
+      (if (note.locked) ", $lockedLabel" else "")
 
   Column(
     modifier =
@@ -62,7 +64,7 @@ fun NoteRow(
         }.padding(horizontal = 16.dp, vertical = 12.dp),
   ) {
     Text(
-      text = if (note.pinned) "📌 $title" else title,
+      text = (if (note.pinned) "📌 " else "") + (if (note.locked) "🔒 " else "") + title,
       style = MaterialTheme.typography.titleMedium,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,

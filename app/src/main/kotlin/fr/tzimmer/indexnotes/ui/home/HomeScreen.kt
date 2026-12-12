@@ -92,6 +92,7 @@ fun HomeScreen(
   onOpenFolder: (String?) -> Unit,
   onOpenNote: (String) -> Unit,
   onOpenTrash: () -> Unit,
+  onOpenLog: () -> Unit,
   viewModel: HomeViewModel = hiltViewModel(),
 ) {
   val trashCount by viewModel.trashCount.collectAsStateWithLifecycle()
@@ -205,7 +206,7 @@ fun HomeScreen(
 
       item(key = "section_shared") { SectionHeader(stringResource(R.string.section_shared)) }
       // v1 : tous les dossiers sont synchronisés avec Google Drive ; le partage entre personnes viendra ensuite
-      item(key = "drive_sync") { DriveSyncCard() }
+      item(key = "drive_sync") { DriveSyncCard(onOpenLog = onOpenLog) }
     }
   }
 

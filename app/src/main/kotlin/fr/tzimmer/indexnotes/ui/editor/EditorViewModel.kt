@@ -59,6 +59,16 @@ class EditorViewModel
     private val _folderId = MutableStateFlow<String?>(null)
     val folderId: StateFlow<String?> = _folderId.asStateFlow()
 
+    private val _locked = MutableStateFlow(false)
+
+    /** La note est verrouillée (son texte demande l'empreinte ou le code du téléphone). */
+    val locked: StateFlow<Boolean> = _locked.asStateFlow()
+
+    private val _unlocked = MutableStateFlow(false)
+
+    /** Déverrouillée pour cette ouverture de l'éditeur (après l'empreinte). */
+    val unlocked: StateFlow<Boolean> = _unlocked.asStateFlow()
+
     val tree: StateFlow<List<FolderNode>> =
       combine(repository.folders, repository.notes) { folders, notes -> folderTree(folders, notes) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
@@ -73,6 +83,7 @@ class EditorViewModel
           _title.value = note.title
           _body.value = note.body
           _folderId.value = note.folderId
+          _locked.value = note.locked
           _isNew.value = note.title.isBlank() && note.body.isBlank()
         }
         _loaded.value = true
@@ -116,6 +127,18 @@ class EditorViewModel
 
     /** La note telle qu'elle est à l'écran, pour la partager ou l'exporter. */
     fun current(): Note = Note(noteId, _folderId.value, _title.value, _body.value, createdAt = 0, updatedAt = 0)
+
+    /** L'empreinte a été reconnue : le texte s'affiche pour cette ouverture. */
+    fun unlock() {
+      _unlocked.value = true
+    }
+
+    /** Verrouille la note (elle reste ouverte jusqu'à la sortie de l'éditeur) ou retire le verrou. */
+    fun setLocked(locked: Boolean) {
+      _locked.value = locked
+      _unlocked.value = true
+      viewModelScope.launch { repository.setLocked(noteId, locked) }
+    }
 
     fun move(folderId: String?) {
       _folderId.value = folderId

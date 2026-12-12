@@ -128,6 +128,24 @@
     <string name="dictation_added">Texte dicté ajouté à la note</string>
     <string name="dictation_unavailable">La dictée vocale n\'est pas disponible sur ce téléphone</string>
 
+    <!-- Verrouillage -->
+    <string name="locked">verrouillée</string>
+    <string name="action_lock_note">Verrouiller la note</string>
+    <string name="action_unlock_note">Retirer le verrou</string>
+    <string name="action_unlock">Déverrouiller</string>
+    <string name="note_is_locked">Cette note est verrouillée. Déverrouillez-la avec votre empreinte, votre visage ou le code du téléphone.</string>
+    <string name="unlock_prompt_title">Ouvrir la note verrouillée</string>
+    <string name="note_unlocked">Note déverrouillée</string>
+    <string name="note_locked">Note verrouillée : elle demandera votre empreinte ou votre code à la prochaine ouverture</string>
+    <string name="note_lock_removed">Verrou retiré</string>
+
+    <!-- Journal -->
+    <string name="log_title">Journal</string>
+    <string name="log_open">Voir le journal</string>
+    <string name="log_clear">Effacer le journal</string>
+    <string name="log_cleared">Journal effacé</string>
+    <string name="log_empty">Le journal est vide.</string>
+
     <!-- Partage et export -->
     <string name="action_share">Partager</string>
     <string name="action_export">Exporter en Markdown</string>

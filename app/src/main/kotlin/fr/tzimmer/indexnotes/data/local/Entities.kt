@@ -55,4 +55,6 @@ data class NoteEntity(
   val pinned: Boolean = false,
   val deletedAt: Long? = null,
   val dirty: Boolean = true,
+  // verrouillée : son texte ne s'ouvre qu'après l'empreinte ou le code du téléphone
+  val locked: Boolean = false,
 )

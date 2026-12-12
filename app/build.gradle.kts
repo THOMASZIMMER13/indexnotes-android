@@ -98,6 +98,9 @@ dependencies {
   implementation(libs.play.services.auth)
   implementation(libs.okhttp)
   implementation(libs.moshi)
+
+  // verrouillage d'une note : empreinte, visage ou code du téléphone
+  implementation(libs.androidx.biometric)
   ksp(libs.moshi.kotlin.codegen)
 
   testImplementation(libs.junit.jupiter)

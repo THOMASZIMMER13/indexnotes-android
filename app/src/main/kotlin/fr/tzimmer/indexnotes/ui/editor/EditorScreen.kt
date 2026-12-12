@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -67,6 +68,8 @@ import fr.tzimmer.indexnotes.domain.toMarkdown
 import fr.tzimmer.indexnotes.ui.common.ConfirmDialog
 import fr.tzimmer.indexnotes.ui.common.FolderPickerDialog
 import fr.tzimmer.indexnotes.ui.common.TextInputDialog
+import fr.tzimmer.indexnotes.ui.common.authenticate
+import fr.tzimmer.indexnotes.ui.common.findFragmentActivity
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -90,6 +93,10 @@ fun EditorScreen(
   val isNew by viewModel.isNew.collectAsStateWithLifecycle()
   val folderId by viewModel.folderId.collectAsStateWithLifecycle()
   val tree by viewModel.tree.collectAsStateWithLifecycle()
+  val locked by viewModel.locked.collectAsStateWithLifecycle()
+  val unlocked by viewModel.unlocked.collectAsStateWithLifecycle()
+  // verrouillée et pas encore ouverte : rien du texte n'est affiché
+  val hidden = locked && unlocked.not()
   val announce = rememberAnnouncer()
   val resources = LocalResources.current
   val context = LocalContext.current
@@ -154,6 +161,17 @@ fun EditorScreen(
             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_options))
           }
           DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            if (hidden.not()) {
+              DropdownMenuItem(
+                text = { Text(stringResource(if (locked) R.string.action_unlock_note else R.string.action_lock_note)) },
+                onClick = {
+                  menu = false
+                  viewModel.setLocked(locked.not())
+                  announce(resources.getString(if (locked) R.string.note_lock_removed else R.string.note_locked))
+                },
+              )
+            }
+            if (hidden) return@DropdownMenu
             DropdownMenuItem(
               text = { Text(stringResource(R.string.action_share)) },
               onClick = {
@@ -201,6 +219,30 @@ fun EditorScreen(
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+      }
+
+      if (hidden) {
+        // la fenêtre d'Android (empreinte, visage ou code) : accessible avec TalkBack
+        Text(
+          stringResource(R.string.note_is_locked),
+          style = MaterialTheme.typography.bodyLarge,
+          modifier = Modifier.padding(vertical = 16.dp),
+        )
+        Button(
+          onClick = {
+            val activity = context.findFragmentActivity() ?: return@Button
+            authenticate(
+              activity = activity,
+              title = resources.getString(R.string.unlock_prompt_title),
+              onSuccess = {
+                viewModel.unlock()
+                announce(resources.getString(R.string.note_unlocked))
+              },
+              onFailure = { message -> announce(message) },
+            )
+          },
+        ) { Text(stringResource(R.string.action_unlock)) }
+        return@Column
       }
 
       OutlinedTextField(

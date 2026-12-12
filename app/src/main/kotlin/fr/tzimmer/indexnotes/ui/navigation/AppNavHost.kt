@@ -8,6 +8,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import fr.tzimmer.indexnotes.ui.editor.EditorScreen
 import fr.tzimmer.indexnotes.ui.home.HomeScreen
+import fr.tzimmer.indexnotes.ui.log.LogScreen
 import fr.tzimmer.indexnotes.ui.notes.NotesScreen
 import fr.tzimmer.indexnotes.ui.trash.TrashScreen
 
@@ -19,6 +20,7 @@ object Routes {
   const val NOTES = "notes/{folderId}"
   const val EDITOR = "editor/{noteId}"
   const val TRASH = "trash"
+  const val LOG = "log"
 
   fun notes(folderId: String?) = "notes/${folderId ?: ALL_NOTES}"
 
@@ -36,7 +38,12 @@ fun AppNavHost() {
         onOpenFolder = { navController.navigate(Routes.notes(it)) },
         onOpenNote = { navController.navigate(Routes.editor(it)) },
         onOpenTrash = { navController.navigate(Routes.TRASH) },
+        onOpenLog = { navController.navigate(Routes.LOG) },
       )
+    }
+
+    composable(Routes.LOG) {
+      LogScreen(onBack = { navController.popBackStack() })
     }
 
     composable(Routes.TRASH) {
