@@ -1,6 +1,8 @@
 package fr.tzimmer.indexnotes.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -29,8 +31,22 @@ object Routes {
 
 /** Les trois écrans : dossiers, notes d'un dossier (ou toutes), éditeur. */
 @Composable
-fun AppNavHost() {
+fun AppNavHost(
+  launchAction: LaunchAction? = null,
+  onLaunchActionHandled: () -> Unit = {},
+  launchViewModel: LaunchViewModel = hiltViewModel(),
+) {
   val navController = rememberNavController()
+
+  // un raccourci ou le widget : l'éditeur s'ouvre par-dessus l'écran principal, comme d'habitude
+  LaunchedEffect(launchAction) {
+    when (val action = launchAction) {
+      null -> return@LaunchedEffect
+      LaunchAction.NewNote -> navController.navigate(Routes.editor(launchViewModel.createNote()))
+      is LaunchAction.OpenNote -> navController.navigate(Routes.editor(action.noteId))
+    }
+    onLaunchActionHandled()
+  }
 
   NavHost(navController = navController, startDestination = Routes.HOME) {
     composable(Routes.HOME) {

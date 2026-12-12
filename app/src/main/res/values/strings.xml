@@ -179,6 +179,13 @@
     <string name="action_export">Exporter en Markdown</string>
     <string name="action_export_text">Exporter en texte brut</string>
 
+    <!-- Raccourci et widget -->
+    <string name="shortcut_new_note_long">Nouvelle note rapide</string>
+    <string name="widget_name">Notes épinglées</string>
+    <string name="widget_description">Une nouvelle note en un geste, et vos notes épinglées</string>
+    <string name="widget_no_pinned">Aucune note épinglée. Épinglez une note pour la retrouver ici.</string>
+    <string name="widget_pinned_note">Note épinglée : %1$s</string>
+
     <!-- Sauvegarde -->
     <string name="backup_export">Exporter une sauvegarde (ZIP)</string>
     <string name="backup_restore">Restaurer une sauvegarde</string>

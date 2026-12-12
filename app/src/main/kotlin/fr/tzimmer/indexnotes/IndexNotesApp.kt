@@ -1,18 +1,24 @@
 package fr.tzimmer.indexnotes
 
 import android.app.Application
+import androidx.glance.appwidget.updateAll
 import dagger.hilt.android.HiltAndroidApp
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.data.sync.DriveSyncManager
+import fr.tzimmer.indexnotes.ui.widget.NotesWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
  * Le point d'entrée de l'app : Hilt y prépare les dépendances ; à chaque ouverture,
  * « Supprimés récemment » est vidé de ce qui a plus de 30 jours, puis la synchronisation démarre.
+ * Le widget suit les notes épinglées.
  */
 @HiltAndroidApp
 class IndexNotesApp : Application() {
@@ -28,5 +34,19 @@ class IndexNotesApp : Application() {
       repository.purgeExpired()
       sync.start()
     }
+
+    // le widget se redessine quand une note est épinglée, désépinglée, renommée ou supprimée
+    scope.launch {
+      repository.notes
+        .map { notes -> notes.filter { it.pinned }.map { Triple(it.id, it.title, it.body.take(PREVIEW)) } }
+        .distinctUntilChanged()
+        .drop(1)
+        .collect { runCatching { NotesWidget().updateAll(this@IndexNotesApp) } }
+    }
+  }
+
+  private companion object {
+    // assez pour suivre un titre tiré de la première ligne
+    const val PREVIEW = 80
   }
 }

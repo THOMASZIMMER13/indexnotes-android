@@ -106,6 +106,10 @@ dependencies {
 
   // verrouillage d'une note : empreinte, visage ou code du téléphone
   implementation(libs.androidx.biometric)
+
+  // le widget d'écran d'accueil : « Nouvelle note » et les notes épinglées
+  implementation(libs.androidx.glance.appwidget)
+  implementation(libs.androidx.glance.material3)
   ksp(libs.moshi.kotlin.codegen)
 
   testImplementation(libs.junit.jupiter)
