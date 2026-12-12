@@ -42,6 +42,8 @@ class HomeScreenTest {
     rule.onNodeWithText("Nom du dossier").performTextInput("Projets")
     rule.onNodeWithText("Créer").performClick()
 
-    rule.onNodeWithText("Projets", substring = true).assertIsDisplayed()
+    // la ligne du dossier, par son libellé TalkBack (« Projets, 0 notes ») : le message annoncé
+    // « Dossier « Projets » créé » contient aussi le nom
+    rule.onNodeWithContentDescription("Projets, ", substring = true).assertIsDisplayed()
   }
 }
