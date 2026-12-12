@@ -1,0 +1,108 @@
+name: Build IndexNotes
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set Up JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'zulu'
+          java-version: '25'
+
+      # Accepts the SDK licences so AGP downloads compileSdk 37 / build-tools 37.0.0 itself.
+      - name: Set Up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Change wrapper permissions
+        run: chmod +x ./gradlew
+
+      - name: Check Kotlin formatting
+        run: ./gradlew lintKotlin
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest
+
+      - name: Upload unit test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+
+      - name: Run Android Lint
+        run: ./gradlew lintDebug
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+
+      # The release APK, signed with the fixed key from the repository secrets
+      # (RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD):
+      # every version then installs over the previous one. Without them, the debug key signs it.
+      - name: Build release APK
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            ./gradlew assembleRelease \
+              "-PRELEASE_STORE_FILE=$RUNNER_TEMP/release.jks" \
+              "-PRELEASE_STORE_PASSWORD=$RELEASE_STORE_PASSWORD" \
+              "-PRELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS" \
+              "-PRELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD"
+          else
+            echo "No signing secrets: the release APK is signed with the debug key."
+            ./gradlew assembleRelease
+          fi
+          cp app/build/outputs/apk/release/*.apk "$RUNNER_TEMP/IndexNotes.apk"
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: IndexNotes-${{ github.sha }}
+          path: ${{ runner.temp }}/IndexNotes.apk
+
+      # The tested APK becomes the "indexnotes-latest" release (for the in-app update), only from
+      # main and only for the branch's latest commit, so an older build finishing last never
+      # replaces a newer release.
+      - name: Publish indexnotes-latest release
+        if: success() && github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(git ls-remote origin "refs/heads/${GITHUB_REF_NAME}" | cut -f1)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "Not the latest commit of ${GITHUB_REF_NAME} (${head}), not published."
+            exit 0
+          fi
+          gh release delete indexnotes-latest --yes --cleanup-tag || true
+          gh release create indexnotes-latest "$RUNNER_TEMP/IndexNotes.apk" \
+            --target "$GITHUB_SHA" \
+            --title "IndexNotes" \
+            --notes "IndexNotes, commit ${GITHUB_SHA}" \
+            --prerelease

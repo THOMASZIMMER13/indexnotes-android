@@ -1,0 +1,49 @@
+# IndexNotes
+
+[![Build IndexNotes](https://github.com/THOMASZIMMER13/indexnotes-android/actions/workflows/build.yml/badge.svg)](https://github.com/THOMASZIMMER13/indexnotes-android/actions/workflows/build.yml)
+
+IndexNotes est une application Android de prise de notes organisées en **dossiers et sous-dossiers**, sur le modèle de l'app Notes d'iOS, pensée pour être utilisée **entièrement au lecteur d'écran** (TalkBack et autres), et bientôt synchronisée avec Google Drive.
+
+> Projet en cours de développement.
+
+## Fonctionnalités
+
+### Disponibles
+- **Écran principal** : « Toutes les notes » avec leur nombre, l'arborescence des dossiers et sous-dossiers, la section « Dossiers partagés ».
+- **Mode « Modifier »** : renommer, déplacer et supprimer les dossiers, créer des sous-dossiers. Ces actions sont aussi dans le menu d'actions de TalkBack sur chaque dossier.
+- **Liste des notes** d'un dossier ou de toutes les notes, triée par date de modification, date de création ou titre ; les notes épinglées restent en tête.
+- **Recherche** en direct dans les titres et le texte, sans tenir compte des accents ni des majuscules.
+- **Éditeur** avec enregistrement automatique ; déplacer ou supprimer une note avec confirmation.
+- **Hors ligne** : tout est enregistré sur le téléphone.
+
+### Accessibilité
+- Chaque élément est lu avec un libellé clair en français : « Travail, 3 notes », « Projets, sous-dossier de niveau 2, 2 notes », « Courses, modifiée il y a 5 minutes, début du texte ».
+- Actions TalkBack sur chaque note (épingler, déplacer, supprimer) et chaque dossier.
+- Titres de section pour naviguer vite, annonces vocales des actions (dossier créé, note déplacée, tri changé…).
+- Cibles tactiles d'au moins 48 dp, couleurs à fort contraste, thème clair et sombre.
+
+### À venir
+- **Synchronisation Google Drive** : connexion avec le compte Google, un dossier dédié dans votre Drive, synchronisation automatique et manuelle, états affichés et annoncés.
+- Notes épinglées dans les menus, « Supprimées récemment » (30 jours), listes à cocher, dictée vocale, export et partage, verrouillage par empreinte, mise à jour depuis l'app, journal lisible.
+
+## Architecture
+
+- **Kotlin**, **Jetpack Compose** (Material 3), **MVVM** avec `StateFlow`, **Hilt**.
+- **Room** : la base locale est la source de vérité ; Google Drive n'en sera qu'une copie synchronisée.
+- `domain/` : les règles métier en Kotlin pur (recherche, tri, arborescence), testées sans téléphone.
+- `data/` : la base Room et le dépôt de données.
+- `ui/` : un écran par dossier (principal, liste des notes, éditeur) avec son ViewModel.
+
+## Construire
+
+```
+./gradlew assembleDebug    # version de développement
+./gradlew assembleRelease  # version signée (clés dans les secrets de la CI)
+./gradlew testDebugUnitTest
+```
+
+Chaque push lance la vérification du format Kotlin, les tests unitaires et Android Lint, puis construit l'APK.
+
+## Licence
+
+Tous droits réservés, © 2026 Thomas Zimmer, tant que le projet est privé.

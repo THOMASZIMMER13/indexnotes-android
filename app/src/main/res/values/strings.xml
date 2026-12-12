@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">IndexNotes</string>
+
+    <!-- Écran principal -->
+    <string name="home_title">Dossiers</string>
+    <string name="action_edit">Modifier</string>
+    <string name="action_done">Terminé</string>
+    <string name="action_new_folder">Nouveau dossier</string>
+    <string name="action_new_note">Nouvelle note</string>
+    <string name="all_notes">Toutes les notes</string>
+    <plurals name="note_count">
+        <item quantity="one">%d note</item>
+        <item quantity="many">%d notes</item>
+        <item quantity="other">%d notes</item>
+    </plurals>
+    <string name="section_folders">Dossiers</string>
+    <string name="section_shared">Dossiers partagés</string>
+    <string name="shared_empty">Aucun dossier partagé. La synchronisation avec Google Drive arrive dans une prochaine version.</string>
+    <string name="folders_empty">Aucun dossier. Créez-en un avec « Nouveau dossier ».</string>
+    <string name="folder_a11y">%1$s, %2$s</string>
+    <string name="subfolder_a11y">%1$s, sous-dossier de niveau %2$d, %3$s</string>
+    <string name="edit_mode_on">Mode modification : renommer, déplacer ou supprimer les dossiers</string>
+    <string name="edit_mode_off">Mode modification terminé</string>
+
+    <!-- Actions sur un dossier -->
+    <string name="action_rename">Renommer</string>
+    <string name="action_delete">Supprimer</string>
+    <string name="action_new_subfolder">Nouveau sous-dossier</string>
+    <string name="action_move">Déplacer</string>
+    <string name="action_open">ouvrir</string>
+    <string name="folder_name">Nom du dossier</string>
+    <string name="rename_folder_title">Renommer le dossier</string>
+    <string name="new_folder_title">Nouveau dossier</string>
+    <string name="new_subfolder_title">Nouveau sous-dossier dans %1$s</string>
+    <string name="action_create">Créer</string>
+    <string name="action_cancel">Annuler</string>
+    <string name="action_ok">Valider</string>
+    <string name="delete_folder_title">Supprimer le dossier ?</string>
+    <string name="delete_folder_text">« %1$s », ses sous-dossiers et leurs notes iront dans « Supprimées récemment ».</string>
+
+    <!-- Recherche -->
+    <string name="search_label">Rechercher dans les notes</string>
+    <string name="search_clear">Effacer la recherche</string>
+    <plurals name="search_results">
+        <item quantity="one">%d note trouvée</item>
+        <item quantity="many">%d notes trouvées</item>
+        <item quantity="other">%d notes trouvées</item>
+    </plurals>
+    <string name="search_none">Aucune note trouvée</string>
+
+    <!-- Liste des notes -->
+    <string name="sort_label">Trier : %1$s</string>
+    <string name="sort_modified">date de modification</string>
+    <string name="sort_created">date de création</string>
+    <string name="sort_title">titre</string>
+    <string name="sort_changed">Notes triées par %1$s</string>
+    <string name="notes_empty">Aucune note. Créez-en une avec « Nouvelle note ».</string>
+    <string name="untitled_note">Nouvelle note</string>
+    <string name="note_a11y">%1$s, modifiée %2$s, %3$s</string>
+    <string name="pinned">épinglée</string>
+    <string name="action_pin">Épingler</string>
+    <string name="action_unpin">Désépingler</string>
+    <string name="note_pinned">Note épinglée</string>
+    <string name="note_unpinned">Note désépinglée</string>
+    <string name="note_deleted">Note déplacée dans « Supprimées récemment »</string>
+    <string name="folder_deleted">Dossier déplacé dans « Supprimés récemment »</string>
+    <string name="folder_created">Dossier « %1$s » créé</string>
+    <string name="folder_renamed">Dossier renommé en « %1$s »</string>
+    <string name="back">Retour</string>
+
+    <!-- Éditeur -->
+    <string name="editor_title_label">Titre</string>
+    <string name="editor_body_label">Texte de la note</string>
+    <string name="editor_saved">Enregistrée</string>
+    <string name="editor_saving">Enregistrement…</string>
+    <string name="editor_in_folder">Dans : %1$s</string>
+    <string name="no_folder">Aucun dossier</string>
+    <string name="move_note_title">Déplacer la note vers</string>
+    <string name="note_moved">Note déplacée dans « %1$s »</string>
+    <string name="delete_note_title">Supprimer la note ?</string>
+    <string name="delete_note_text">Elle ira dans « Supprimées récemment ».</string>
+</resources>

@@ -1,0 +1,121 @@
+package fr.tzimmer.indexnotes.ui.editor
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import fr.tzimmer.indexnotes.data.repository.NotesRepository
+import fr.tzimmer.indexnotes.domain.FolderNode
+import fr.tzimmer.indexnotes.domain.folderTree
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * L'éditeur d'une note : titre et texte enregistrés automatiquement, [SAVE_DELAY_MS] après la
+ * dernière frappe (anti-rebond), et une dernière fois en quittant l'éditeur.
+ */
+@HiltViewModel
+class EditorViewModel
+  @Inject
+  constructor(
+    savedStateHandle: SavedStateHandle,
+    private val repository: NotesRepository,
+  ) : ViewModel() {
+    val noteId: String = checkNotNull(savedStateHandle.get<String>("noteId"))
+
+    private val _title = MutableStateFlow("")
+    val title: StateFlow<String> = _title.asStateFlow()
+
+    private val _body = MutableStateFlow("")
+    val body: StateFlow<String> = _body.asStateFlow()
+
+    private val _loaded = MutableStateFlow(false)
+
+    /** La note est chargée (avant, les champs restent vides et ne s'enregistrent pas). */
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
+    private val _saved = MutableStateFlow(true)
+
+    /** Tout est enregistré (false pendant l'attente de l'anti-rebond). */
+    val saved: StateFlow<Boolean> = _saved.asStateFlow()
+
+    private val _isNew = MutableStateFlow(false)
+
+    /** La note vient d'être créée (vide) : le titre prend le focus. */
+    val isNew: StateFlow<Boolean> = _isNew.asStateFlow()
+
+    private val _folderId = MutableStateFlow<String?>(null)
+    val folderId: StateFlow<String?> = _folderId.asStateFlow()
+
+    val tree: StateFlow<List<FolderNode>> =
+      combine(repository.folders, repository.notes) { folders, notes -> folderTree(folders, notes) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
+    private var saveJob: Job? = null
+    private var deleted = false
+
+    init {
+      viewModelScope.launch {
+        val note = repository.observeNote(noteId).first()
+        if (note != null) {
+          _title.value = note.title
+          _body.value = note.body
+          _folderId.value = note.folderId
+          _isNew.value = note.title.isBlank() && note.body.isBlank()
+        }
+        _loaded.value = true
+      }
+    }
+
+    fun setTitle(value: String) {
+      _title.value = value
+      scheduleSave()
+    }
+
+    fun setBody(value: String) {
+      _body.value = value
+      scheduleSave()
+    }
+
+    private fun scheduleSave() {
+      if (_loaded.value.not()) return
+      _saved.value = false
+      saveJob?.cancel()
+      saveJob =
+        viewModelScope.launch {
+          delay(SAVE_DELAY_MS)
+          repository.updateNote(noteId, _title.value, _body.value)
+          _saved.value = true
+        }
+    }
+
+    fun move(folderId: String?) {
+      _folderId.value = folderId
+      viewModelScope.launch { repository.moveNote(noteId, folderId) }
+    }
+
+    fun delete() {
+      deleted = true
+      saveJob?.cancel()
+      viewModelScope.launch { repository.deleteNote(noteId) }
+    }
+
+    override fun onCleared() {
+      // l'éditeur se ferme : dernier enregistrement (et une note restée vide n'est pas gardée)
+      if (deleted.not() && _loaded.value) repository.saveOnLeave(noteId, _title.value, _body.value)
+    }
+
+    private companion object {
+      const val SAVE_DELAY_MS = 600L
+      const val STOP_MS = 5_000L
+    }
+  }

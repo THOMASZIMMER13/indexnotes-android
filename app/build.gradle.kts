@@ -1,0 +1,101 @@
+plugins {
+  alias(libs.plugins.android.application)
+  alias(libs.plugins.compose.compiler)
+  alias(libs.plugins.hilt.android)
+  id("com.google.devtools.ksp")
+  id("org.jmailen.kotlinter") version "5.7.0"
+}
+
+android {
+  namespace = "fr.tzimmer.indexnotes"
+  compileSdk = 37
+  buildToolsVersion = "37.0.0"
+
+  defaultConfig {
+    applicationId = "fr.tzimmer.indexnotes"
+    minSdk = 28
+    targetSdk = 37
+    versionCode = 1
+    versionName = "0.1.0"
+
+    // the commit this APK was built from (GitHub's on the CI, "dev" locally)
+    buildConfigField("String", "GIT_SHA", "\"${System.getenv("GITHUB_SHA") ?: "dev"}\"")
+  }
+
+  // The release key comes from the CI's secrets (RELEASE_STORE_FILE and the others); without
+  // them, the release build is signed with the debug key so it can still be installed.
+  signingConfigs {
+    if (project.hasProperty("RELEASE_STORE_FILE")) {
+      create("release") {
+        storeFile = file(project.property("RELEASE_STORE_FILE") as String)
+        storePassword = project.property("RELEASE_STORE_PASSWORD") as String?
+        keyAlias = project.property("RELEASE_KEY_ALIAS") as String?
+        keyPassword = project.property("RELEASE_KEY_PASSWORD") as String?
+      }
+    }
+  }
+
+  buildTypes {
+    release {
+      isMinifyEnabled = false
+      signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+    }
+    debug {
+      applicationIdSuffix = ".debug"
+      versionNameSuffix = " (debug)"
+    }
+  }
+
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+  }
+
+  buildFeatures {
+    buildConfig = true
+    compose = true
+  }
+
+  testOptions {
+    unitTests.all { it.useJUnitPlatform() }
+  }
+
+  lint {
+    abortOnError = true
+  }
+}
+
+java {
+  toolchain {
+    languageVersion = JavaLanguageVersion.of(25)
+  }
+}
+
+ksp {
+  // the schema of each database version, kept for migrations
+  arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+dependencies {
+  implementation(platform(libs.androidx.compose.bom))
+  implementation(libs.androidx.ui)
+  implementation(libs.androidx.ui.graphics)
+  implementation(libs.androidx.ui.tooling.preview)
+  implementation(libs.androidx.material3)
+  implementation(libs.androidx.material.icons.extended)
+  implementation(libs.androidx.activity.compose)
+  implementation(libs.androidx.navigation.compose)
+  implementation(libs.androidx.lifecycle.runtime.compose)
+  implementation(libs.androidx.lifecycle.viewmodel.compose)
+  implementation(libs.androidx.hilt.navigation.compose)
+  implementation(libs.hilt.android)
+  ksp(libs.hilt.android.compiler)
+  implementation(libs.androidx.room.runtime)
+  implementation(libs.androidx.room.ktx)
+  ksp(libs.androidx.room.compiler)
+
+  testImplementation(libs.junit.jupiter)
+  testRuntimeOnly(libs.junit.platform.launcher)
+  testImplementation(libs.mockk)
+  testImplementation(libs.kotlinx.coroutines.test)
+}

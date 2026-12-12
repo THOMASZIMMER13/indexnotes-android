@@ -1,0 +1,385 @@
+package fr.tzimmer.indexnotes.ui.home
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import fr.tzimmer.indexnotes.R
+import fr.tzimmer.indexnotes.domain.FolderNode
+import fr.tzimmer.indexnotes.domain.folderWithDescendants
+import fr.tzimmer.indexnotes.ui.common.BottomSearchBar
+import fr.tzimmer.indexnotes.ui.common.ConfirmDialog
+import fr.tzimmer.indexnotes.ui.common.FolderPickerDialog
+import fr.tzimmer.indexnotes.ui.common.NoteRow
+import fr.tzimmer.indexnotes.ui.common.SectionHeader
+import fr.tzimmer.indexnotes.ui.common.TextInputDialog
+import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
+
+/** Ce que l'écran demande à l'utilisateur : nom d'un dossier, confirmation, destination. */
+private sealed interface HomeDialog {
+  data class NewFolder(
+    val parent: FolderNode?,
+  ) : HomeDialog
+
+  data class Rename(
+    val node: FolderNode,
+  ) : HomeDialog
+
+  data class Delete(
+    val node: FolderNode,
+  ) : HomeDialog
+
+  data class Move(
+    val node: FolderNode,
+  ) : HomeDialog
+}
+
+/**
+ * L'écran principal, comme Notes d'iOS : « Modifier » et « Nouveau dossier » en haut, puis
+ * « Toutes les notes », les dossiers (avec sous-dossiers) et les dossiers partagés ; en bas,
+ * la recherche et « Nouvelle note ». Pendant une recherche, la liste montre les notes trouvées.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(
+  onOpenFolder: (String?) -> Unit,
+  onOpenNote: (String) -> Unit,
+  viewModel: HomeViewModel = hiltViewModel(),
+) {
+  val tree by viewModel.tree.collectAsStateWithLifecycle()
+  val totalNotes by viewModel.totalNotes.collectAsStateWithLifecycle()
+  val query by viewModel.query.collectAsStateWithLifecycle()
+  val results by viewModel.searchResults.collectAsStateWithLifecycle()
+  val editMode by viewModel.editMode.collectAsStateWithLifecycle()
+  var dialog by remember { mutableStateOf<HomeDialog?>(null) }
+  val announce = rememberAnnouncer()
+  val context = LocalContext.current
+  val title = stringResource(R.string.home_title)
+
+  Scaffold(
+    modifier = Modifier.semantics { paneTitle = title },
+    topBar = {
+      TopAppBar(
+        title = { Text(title, modifier = Modifier.semantics { heading() }) },
+        navigationIcon = {
+          TextButton(
+            onClick = {
+              viewModel.toggleEditMode()
+              announce(context.getString(if (editMode) R.string.edit_mode_off else R.string.edit_mode_on))
+            },
+          ) { Text(stringResource(if (editMode) R.string.action_done else R.string.action_edit)) }
+        },
+        actions = {
+          IconButton(onClick = { dialog = HomeDialog.NewFolder(parent = null) }) {
+            Icon(Icons.Filled.CreateNewFolder, contentDescription = stringResource(R.string.action_new_folder))
+          }
+        },
+      )
+    },
+    bottomBar = {
+      BottomSearchBar(
+        query = query,
+        onQueryChange = viewModel::setQuery,
+        onNewNote = { viewModel.createNote(onOpenNote) },
+      )
+    },
+  ) { padding ->
+    LazyColumn(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .padding(padding)
+          .semantics { traversalIndex = 0f },
+    ) {
+      val found = results
+      if (found != null) {
+        item(key = "search_count") {
+          Text(
+            text =
+              if (found.isEmpty()) {
+                stringResource(R.string.search_none)
+              } else {
+                pluralStringResource(R.plurals.search_results, found.size, found.size)
+              },
+            style = MaterialTheme.typography.titleSmall,
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+          )
+        }
+        items(found, key = { it.id }) { note -> NoteRow(note = note, onOpen = { onOpenNote(note.id) }) }
+        return@LazyColumn
+      }
+
+      item(key = "all_notes") {
+        NavigationRow(
+          icon = { Icon(Icons.AutoMirrored.Filled.Notes, contentDescription = null) },
+          label = stringResource(R.string.all_notes),
+          count = pluralStringResource(R.plurals.note_count, totalNotes, totalNotes),
+          onClick = { onOpenFolder(null) },
+        )
+      }
+
+      item(key = "section_folders") { SectionHeader(stringResource(R.string.section_folders)) }
+      if (tree.isEmpty()) {
+        item(key = "folders_empty") {
+          Text(
+            stringResource(R.string.folders_empty),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(16.dp),
+          )
+        }
+      }
+      items(tree, key = { it.folder.id }) { node ->
+        FolderRow(
+          node = node,
+          editMode = editMode,
+          onOpen = { onOpenFolder(node.folder.id) },
+          onRename = { dialog = HomeDialog.Rename(node) },
+          onNewSubfolder = { dialog = HomeDialog.NewFolder(parent = node) },
+          onMove = { dialog = HomeDialog.Move(node) },
+          onDelete = { dialog = HomeDialog.Delete(node) },
+        )
+      }
+
+      item(key = "section_shared") { SectionHeader(stringResource(R.string.section_shared)) }
+      item(key = "shared_empty") {
+        Text(
+          stringResource(R.string.shared_empty),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(16.dp),
+        )
+      }
+    }
+  }
+
+  when (val current = dialog) {
+    null -> {
+      Unit
+    }
+
+    is HomeDialog.NewFolder -> {
+      TextInputDialog(
+        title =
+          current.parent?.let { stringResource(R.string.new_subfolder_title, it.folder.name) }
+            ?: stringResource(R.string.new_folder_title),
+        label = stringResource(R.string.folder_name),
+        initial = "",
+        confirmLabel = stringResource(R.string.action_create),
+        onConfirm = { name ->
+          viewModel.createFolder(name, current.parent?.folder?.id)
+          announce(context.getString(R.string.folder_created, name.trim()))
+          dialog = null
+        },
+        onDismiss = { dialog = null },
+      )
+    }
+
+    is HomeDialog.Rename -> {
+      TextInputDialog(
+        title = stringResource(R.string.rename_folder_title),
+        label = stringResource(R.string.folder_name),
+        initial = current.node.folder.name,
+        confirmLabel = stringResource(R.string.action_ok),
+        onConfirm = { name ->
+          viewModel.renameFolder(current.node.folder.id, name)
+          announce(context.getString(R.string.folder_renamed, name.trim()))
+          dialog = null
+        },
+        onDismiss = { dialog = null },
+      )
+    }
+
+    is HomeDialog.Delete -> {
+      ConfirmDialog(
+        title = stringResource(R.string.delete_folder_title),
+        text = stringResource(R.string.delete_folder_text, current.node.folder.name),
+        confirmLabel = stringResource(R.string.action_delete),
+        onConfirm = {
+          viewModel.deleteFolder(current.node.folder.id)
+          announce(context.getString(R.string.folder_deleted))
+          dialog = null
+        },
+        onDismiss = { dialog = null },
+      )
+    }
+
+    is HomeDialog.Move -> {
+      // un dossier ne peut aller ni dans lui-même ni dans un de ses sous-dossiers
+      val excluded = folderWithDescendants(current.node.folder.id, tree.map { it.folder })
+      FolderPickerDialog(
+        title = stringResource(R.string.action_move),
+        nodes = tree.filterNot { it.folder.id in excluded },
+        currentFolderId = current.node.folder.parentId,
+        onPick = { parentId ->
+          viewModel.moveFolder(current.node.folder.id, parentId)
+          dialog = null
+        },
+        onDismiss = { dialog = null },
+      )
+    }
+  }
+}
+
+/** « Toutes les notes » : un élément, lu avec son nombre de notes. */
+@Composable
+private fun NavigationRow(
+  icon: @Composable () -> Unit,
+  label: String,
+  count: String,
+  onClick: () -> Unit,
+) {
+  val description = stringResource(R.string.folder_a11y, label, count)
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .heightIn(min = 56.dp)
+        .clickable(onClick = onClick)
+        .semantics(mergeDescendants = true) {
+          role = Role.Button
+          contentDescription = description
+        }.padding(horizontal = 16.dp, vertical = 12.dp),
+  ) {
+    icon()
+    Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 16.dp))
+    Text(count, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+  }
+  HorizontalDivider()
+}
+
+/**
+ * Un dossier : lu « Nom, 3 notes » (« sous-dossier de niveau 2 » pour un sous-dossier) ;
+ * renommer, créer un sous-dossier, déplacer et supprimer sont dans le menu d'actions TalkBack,
+ * et visibles en mode « Modifier ».
+ */
+@Composable
+private fun FolderRow(
+  node: FolderNode,
+  editMode: Boolean,
+  onOpen: () -> Unit,
+  onRename: () -> Unit,
+  onNewSubfolder: () -> Unit,
+  onMove: () -> Unit,
+  onDelete: () -> Unit,
+) {
+  val count = pluralStringResource(R.plurals.note_count, node.noteCount, node.noteCount)
+  val description =
+    when (node.depth) {
+      0 -> stringResource(R.string.folder_a11y, node.folder.name, count)
+      else -> stringResource(R.string.subfolder_a11y, node.folder.name, node.depth + 1, count)
+    }
+  val actions =
+    listOf(
+      CustomAccessibilityAction(stringResource(R.string.action_rename)) {
+        onRename()
+        true
+      },
+      CustomAccessibilityAction(stringResource(R.string.action_new_subfolder)) {
+        onNewSubfolder()
+        true
+      },
+      CustomAccessibilityAction(stringResource(R.string.action_move)) {
+        onMove()
+        true
+      },
+      CustomAccessibilityAction(stringResource(R.string.action_delete)) {
+        onDelete()
+        true
+      },
+    )
+
+  Column {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .heightIn(min = 56.dp)
+          .padding(start = (node.depth * 24).dp),
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+          Modifier
+            .weight(1f)
+            .heightIn(min = 56.dp)
+            .clickable(onClick = onOpen)
+            .semantics(mergeDescendants = true) {
+              role = Role.Button
+              contentDescription = description
+              customActions = actions
+            }.padding(horizontal = 16.dp, vertical = 12.dp),
+      ) {
+        Icon(Icons.Filled.Folder, contentDescription = null)
+        Text(
+          node.folder.name,
+          style = MaterialTheme.typography.titleMedium,
+          modifier = Modifier.weight(1f).padding(start = 16.dp),
+        )
+        Text(count, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+      if (editMode) {
+        IconButton(onClick = onRename) {
+          Icon(
+            Icons.Filled.DriveFileRenameOutline,
+            contentDescription = stringResource(R.string.action_rename) + " " + node.folder.name,
+          )
+        }
+        IconButton(onClick = onDelete) {
+          Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.action_delete) + " " + node.folder.name)
+        }
+      }
+    }
+    HorizontalDivider()
+  }
+}
