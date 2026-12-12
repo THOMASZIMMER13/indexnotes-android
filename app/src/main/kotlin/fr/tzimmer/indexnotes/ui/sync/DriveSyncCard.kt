@@ -29,6 +29,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import fr.tzimmer.indexnotes.R
 import fr.tzimmer.indexnotes.data.sync.DriveSyncManager
 import fr.tzimmer.indexnotes.data.sync.SyncState
+import fr.tzimmer.indexnotes.ui.common.LocalNow
 import fr.tzimmer.indexnotes.ui.common.relativeDate
 import javax.inject.Inject
 
@@ -42,7 +43,7 @@ class SyncViewModel
 
     fun connect() = manager.connect()
 
-    fun syncNow() = manager.syncNow()
+    fun syncNow() = manager.syncNow(manual = true)
 
     fun disconnect() = manager.disconnect()
 
@@ -66,7 +67,13 @@ fun syncStateText(state: SyncState): String =
     }
 
     is SyncState.Synced -> {
-      if (state.at > 0) stringResource(R.string.sync_done, relativeDate(state.at)) else stringResource(R.string.sync_connected)
+      if (state.at >
+        0
+      ) {
+        stringResource(R.string.sync_done, relativeDate(state.at, LocalNow.current))
+      } else {
+        stringResource(R.string.sync_connected)
+      }
     }
 
     is SyncState.Offline -> {

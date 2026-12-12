@@ -26,9 +26,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -104,7 +107,26 @@ fun NotesScreen(
         )
       }
 
-      if (notes.isEmpty()) {
+      // pendant une recherche : le nombre de notes trouvées, annoncé quand il change
+      if (query.isNotBlank()) {
+        item(key = "search_count") {
+          Text(
+            text =
+              if (notes.isEmpty()) {
+                stringResource(R.string.search_none)
+              } else {
+                pluralStringResource(R.plurals.search_results, notes.size, notes.size)
+              },
+            style = MaterialTheme.typography.titleSmall,
+            modifier =
+              Modifier
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+          )
+        }
+      }
+
+      if (notes.isEmpty() && query.isBlank()) {
         item(key = "empty") {
           Text(
             stringResource(R.string.notes_empty),

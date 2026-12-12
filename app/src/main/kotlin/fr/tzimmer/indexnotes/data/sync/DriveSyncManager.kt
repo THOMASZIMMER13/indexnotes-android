@@ -10,6 +10,7 @@ import com.squareup.moshi.JsonDataException
 import com.squareup.moshi.JsonEncodingException
 import com.squareup.moshi.Moshi
 import dagger.hilt.android.qualifiers.ApplicationContext
+import fr.tzimmer.indexnotes.R
 import fr.tzimmer.indexnotes.data.local.FolderDao
 import fr.tzimmer.indexnotes.data.local.NoteDao
 import fr.tzimmer.indexnotes.data.log.AppLog
@@ -19,16 +20,14 @@ import fr.tzimmer.indexnotes.domain.RemoteRecord
 import fr.tzimmer.indexnotes.domain.SyncAction
 import fr.tzimmer.indexnotes.domain.SyncKind
 import fr.tzimmer.indexnotes.domain.planSync
+import fr.tzimmer.indexnotes.ui.common.Announcer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
@@ -84,6 +83,7 @@ class DriveSyncManager
     private val prefs: SyncPreferences,
     private val log: AppLog,
     private val repository: NotesRepository,
+    private val announcer: Announcer,
     moshi: Moshi,
   ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -91,11 +91,6 @@ class DriveSyncManager
     private val folderAdapter = moshi.adapter(FolderPayload::class.java)
     private val noteAdapter = moshi.adapter(NotePayload::class.java)
     private var started = false
-
-    private val _conflicts = MutableSharedFlow<Int>(extraBufferCapacity = 1)
-
-    /** Des copies « (conflit) » viennent d'être créées (combien), pour l'annoncer. */
-    val conflicts: SharedFlow<Int> = _conflicts.asSharedFlow()
 
     private val _state =
       MutableStateFlow<SyncState>(if (prefs.enabled) SyncState.Synced(prefs.lastSyncAt ?: 0L) else SyncState.NotConnected)
@@ -126,9 +121,9 @@ class DriveSyncManager
       )
     }
 
-    /** « Synchroniser maintenant ». */
-    fun syncNow() {
-      scope.launch { sync() }
+    /** Une synchronisation ; [manual] : demandée par « Synchroniser maintenant » (son résultat est annoncé). */
+    fun syncNow(manual: Boolean = false) {
+      scope.launch { sync(manual) }
     }
 
     /** « Se connecter à Google Drive » : directement si l'accès est déjà accordé, sinon consentement. */
@@ -169,10 +164,52 @@ class DriveSyncManager
 
     private suspend fun enableAndSync() {
       prefs.enabled = true
-      sync()
+      sync(manual = true)
     }
 
-    private suspend fun sync() {
+    /** Une synchronisation, puis l'annonce de ce qui mérite d'être dit, où que soit l'utilisateur. */
+    private suspend fun sync(manual: Boolean = false) {
+      val previous = _state.value
+      runSyncLocked()
+      announceOutcome(previous, _state.value, manual)
+    }
+
+    /**
+     * Une erreur ou une autorisation à renouveler : annoncée quand elle apparaît, pas à chaque
+     * nouvel essai automatique. « Synchronisation terminée » : après « Synchroniser maintenant »
+     * ou au retour après une erreur. Hors ligne : seulement si l'utilisateur l'a demandée.
+     */
+    private fun announceOutcome(
+      previous: SyncState,
+      current: SyncState,
+      manual: Boolean,
+    ) {
+      val text =
+        when (current) {
+          is SyncState.Error -> {
+            context.getString(R.string.sync_error, current.message).takeIf { manual || previous !is SyncState.Error }
+          }
+
+          is SyncState.NeedsConsent -> {
+            context.getString(R.string.sync_needs_consent).takeIf { manual || previous !is SyncState.NeedsConsent }
+          }
+
+          is SyncState.Offline -> {
+            context.getString(R.string.sync_offline).takeIf { manual }
+          }
+
+          is SyncState.Synced -> {
+            context.getString(R.string.sync_done_now).takeIf { manual || previous is SyncState.Error }
+          }
+
+          else -> {
+            null
+          }
+        }
+      text?.let(announcer::announce)
+    }
+
+    private suspend fun runSyncLocked() {
       mutex.withLock {
         if (prefs.enabled.not()) return
         if (isOnline().not()) {
@@ -312,7 +349,7 @@ class DriveSyncManager
         }
       }
       val conflicts = plan.count { it is SyncAction.Conflict }
-      if (conflicts > 0) _conflicts.tryEmit(conflicts)
+      if (conflicts > 0) announcer.announce(context.resources.getQuantityString(R.plurals.sync_conflicts, conflicts, conflicts))
       return SyncSummary(
         uploaded = plan.count { it is SyncAction.Upload },
         downloaded = plan.count { it is SyncAction.Download },

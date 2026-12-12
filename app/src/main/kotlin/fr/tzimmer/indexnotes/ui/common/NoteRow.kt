@@ -38,7 +38,7 @@ fun NoteRow(
 ) {
   val title = displayTitle(note, stringResource(R.string.untitled_note))
   val preview = excerpt(note)
-  val date = relativeDate(note.updatedAt)
+  val date = relativeDate(note.updatedAt, LocalNow.current)
   val pinnedLabel = stringResource(R.string.pinned)
   val lockedLabel = stringResource(R.string.locked)
   val openLabel = stringResource(R.string.action_open)

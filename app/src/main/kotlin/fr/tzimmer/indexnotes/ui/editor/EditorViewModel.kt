@@ -63,6 +63,11 @@ class EditorViewModel
     private val _folderId = MutableStateFlow<String?>(null)
     val folderId: StateFlow<String?> = _folderId.asStateFlow()
 
+    private val _pinned = MutableStateFlow(false)
+
+    /** La note est épinglée en tête des listes. */
+    val pinned: StateFlow<Boolean> = _pinned.asStateFlow()
+
     private val _locked = MutableStateFlow(false)
 
     /** La note est verrouillée (son texte demande l'empreinte ou le code du téléphone). */
@@ -96,6 +101,7 @@ class EditorViewModel
           _body.value = note.body
           _folderId.value = note.folderId
           _locked.value = note.locked
+          _pinned.value = note.pinned
           _isNew.value = note.title.isBlank() && note.body.isBlank()
           base = NoteContent(note.title, note.body)
         }
@@ -156,6 +162,12 @@ class EditorViewModel
 
     /** La note telle qu'elle est à l'écran, pour la partager ou l'exporter. */
     fun current(): Note = Note(noteId, _folderId.value, _title.value, _body.value, createdAt = 0, updatedAt = 0)
+
+    /** Épingle la note en tête des listes, ou l'en retire. */
+    fun setPinned(pinned: Boolean) {
+      _pinned.value = pinned
+      viewModelScope.launch { repository.setPinned(noteId, pinned) }
+    }
 
     /** L'empreinte a été reconnue : le texte s'affiche pour cette ouverture. */
     fun unlock() {

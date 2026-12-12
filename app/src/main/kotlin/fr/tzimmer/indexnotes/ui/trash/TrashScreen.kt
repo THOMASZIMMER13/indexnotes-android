@@ -48,6 +48,7 @@ import fr.tzimmer.indexnotes.domain.Note
 import fr.tzimmer.indexnotes.domain.displayTitle
 import fr.tzimmer.indexnotes.domain.trashDaysLeft
 import fr.tzimmer.indexnotes.ui.common.ConfirmDialog
+import fr.tzimmer.indexnotes.ui.common.LocalNow
 import fr.tzimmer.indexnotes.ui.common.SectionHeader
 import fr.tzimmer.indexnotes.ui.common.relativeDate
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
@@ -202,8 +203,9 @@ private fun TrashRow(
   onRestore: () -> Unit,
   onPurge: () -> Unit,
 ) {
-  val daysLeft = trashDaysLeft(deletedAt, System.currentTimeMillis())
-  val description = stringResource(R.string.trash_item_a11y, label, relativeDate(deletedAt), daysLeft)
+  val now = LocalNow.current
+  val daysLeft = trashDaysLeft(deletedAt, now)
+  val description = stringResource(R.string.trash_item_a11y, label, relativeDate(deletedAt, now), daysLeft)
   val restoreLabel = stringResource(R.string.trash_restore)
   val purgeLabel = stringResource(R.string.trash_purge)
 

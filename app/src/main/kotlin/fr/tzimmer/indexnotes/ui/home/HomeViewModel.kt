@@ -86,6 +86,17 @@ class HomeViewModel
       viewModelScope.launch { repository.deleteFolder(id) }
     }
 
+    fun setPinned(
+      id: String,
+      pinned: Boolean,
+    ) {
+      viewModelScope.launch { repository.setPinned(id, pinned) }
+    }
+
+    fun deleteNote(id: String) {
+      viewModelScope.launch { repository.deleteNote(id) }
+    }
+
     /** Une nouvelle note, sans dossier ; [onCreated] reçoit son identifiant pour l'ouvrir. */
     fun createNote(onCreated: (String) -> Unit) {
       viewModelScope.launch { onCreated(repository.createNote(folderId = null)) }

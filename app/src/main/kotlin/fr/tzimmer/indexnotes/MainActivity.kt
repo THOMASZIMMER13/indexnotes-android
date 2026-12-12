@@ -3,21 +3,63 @@ package fr.tzimmer.indexnotes
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import dagger.hilt.android.AndroidEntryPoint
+import fr.tzimmer.indexnotes.ui.common.AnnouncementHost
+import fr.tzimmer.indexnotes.ui.common.Announcer
+import fr.tzimmer.indexnotes.ui.common.LocalAnnouncer
+import fr.tzimmer.indexnotes.ui.common.LocalNow
 import fr.tzimmer.indexnotes.ui.navigation.AppNavHost
 import fr.tzimmer.indexnotes.ui.theme.IndexNotesTheme
+import kotlinx.coroutines.delay
+import javax.inject.Inject
 
 /** L'unique activité. FragmentActivity : la fenêtre d'empreinte (notes verrouillées) en a besoin. */
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
+  @Inject lateinit var announcer: Announcer
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     setContent {
       IndexNotesTheme {
-        AppNavHost()
+        // l'heure, rafraîchie chaque minute, pour les dates relatives
+        val now by produceState(System.currentTimeMillis()) {
+          while (true) {
+            delay(MINUTE_MS)
+            value = System.currentTimeMillis()
+          }
+        }
+        CompositionLocalProvider(LocalAnnouncer provides announcer, LocalNow provides now) {
+          Box(modifier = Modifier.fillMaxSize()) {
+            AppNavHost()
+            // les messages annoncés, au-dessus de la barre de recherche du bas
+            AnnouncementHost(
+              announcer = announcer,
+              modifier =
+                Modifier
+                  .align(Alignment.BottomCenter)
+                  .navigationBarsPadding()
+                  .padding(bottom = 88.dp),
+            )
+          }
+        }
       }
     }
+  }
+
+  private companion object {
+    const val MINUTE_MS = 60_000L
   }
 }

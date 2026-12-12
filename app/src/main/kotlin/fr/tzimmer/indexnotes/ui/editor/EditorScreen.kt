@@ -94,6 +94,7 @@ fun EditorScreen(
   val folderId by viewModel.folderId.collectAsStateWithLifecycle()
   val tree by viewModel.tree.collectAsStateWithLifecycle()
   val locked by viewModel.locked.collectAsStateWithLifecycle()
+  val pinned by viewModel.pinned.collectAsStateWithLifecycle()
   val unlocked by viewModel.unlocked.collectAsStateWithLifecycle()
   // verrouillée et pas encore ouverte : rien du texte n'est affiché
   val hidden = locked && unlocked.not()
@@ -172,6 +173,14 @@ fun EditorScreen(
               )
             }
             if (hidden) return@DropdownMenu
+            DropdownMenuItem(
+              text = { Text(stringResource(if (pinned) R.string.action_unpin else R.string.action_pin)) },
+              onClick = {
+                menu = false
+                viewModel.setPinned(pinned.not())
+                announce(resources.getString(if (pinned) R.string.note_unpinned else R.string.note_pinned))
+              },
+            )
             DropdownMenuItem(
               text = { Text(stringResource(R.string.action_share)) },
               onClick = {
@@ -323,6 +332,11 @@ fun EditorScreen(
   // une note toute neuve : le clavier s'ouvre sur le titre
   LaunchedEffect(loaded, isNew) {
     if (loaded && isNew) titleFocus.requestFocus()
+  }
+
+  // une mise à jour arrivée d'un autre appareil pendant la lecture
+  LaunchedEffect(viewModel) {
+    viewModel.updatedElsewhere.collect { announce(resources.getString(R.string.note_updated_elsewhere)) }
   }
 
   if (addingItem) {

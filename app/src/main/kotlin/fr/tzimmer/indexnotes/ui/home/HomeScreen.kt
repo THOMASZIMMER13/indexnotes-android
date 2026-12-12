@@ -79,6 +79,10 @@ private sealed interface HomeDialog {
   data class Move(
     val node: FolderNode,
   ) : HomeDialog
+
+  data class DeleteNote(
+    val noteId: String,
+  ) : HomeDialog
 }
 
 /**
@@ -159,7 +163,26 @@ fun HomeScreen(
                 .semantics { liveRegion = LiveRegionMode.Polite },
           )
         }
-        items(found, key = { it.id }) { note -> NoteRow(note = note, onOpen = { onOpenNote(note.id) }) }
+        items(found, key = { it.id }) { note ->
+          val pinLabel = stringResource(if (note.pinned) R.string.action_unpin else R.string.action_pin)
+          val deleteLabel = stringResource(R.string.action_delete)
+          NoteRow(
+            note = note,
+            onOpen = { onOpenNote(note.id) },
+            actions =
+              listOf(
+                CustomAccessibilityAction(pinLabel) {
+                  viewModel.setPinned(note.id, note.pinned.not())
+                  announce(resources.getString(if (note.pinned) R.string.note_unpinned else R.string.note_pinned))
+                  true
+                },
+                CustomAccessibilityAction(deleteLabel) {
+                  dialog = HomeDialog.DeleteNote(note.id)
+                  true
+                },
+              ),
+          )
+        }
         return@LazyColumn
       }
 
@@ -255,6 +278,20 @@ fun HomeScreen(
         onConfirm = {
           viewModel.deleteFolder(current.node.folder.id)
           announce(resources.getString(R.string.folder_deleted))
+          dialog = null
+        },
+        onDismiss = { dialog = null },
+      )
+    }
+
+    is HomeDialog.DeleteNote -> {
+      ConfirmDialog(
+        title = stringResource(R.string.delete_note_title),
+        text = stringResource(R.string.delete_note_text),
+        confirmLabel = stringResource(R.string.action_delete),
+        onConfirm = {
+          viewModel.deleteNote(current.noteId)
+          announce(resources.getString(R.string.note_deleted))
           dialog = null
         },
         onDismiss = { dialog = null },

@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,9 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -50,22 +51,19 @@ import androidx.compose.ui.unit.dp
 import fr.tzimmer.indexnotes.R
 import fr.tzimmer.indexnotes.domain.FolderNode
 
-/** Une annonce TalkBack ponctuelle (création, suppression, tri…), qui ne vole pas le focus. */
-@Composable
-fun rememberAnnouncer(): (String) -> Unit {
-  val view = LocalView.current
-  return remember(view) {
-    { text ->
-      @Suppress("DEPRECATION")
-      view.announceForAccessibility(text)
-    }
-  }
-}
+/**
+ * L'heure courante, rafraîchie chaque minute à la racine de l'app : les dates relatives
+ * (« il y a 5 minutes ») restent justes tant qu'une liste reste affichée.
+ */
+val LocalNow = compositionLocalOf { System.currentTimeMillis() }
 
 /** « il y a 5 minutes », « hier »… : une date lisible et parlante. */
-fun relativeDate(timestamp: Long): String =
+fun relativeDate(
+  timestamp: Long,
+  now: Long = System.currentTimeMillis(),
+): String =
   DateUtils
-    .getRelativeTimeSpanString(timestamp, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+    .getRelativeTimeSpanString(timestamp, now, DateUtils.MINUTE_IN_MILLIS)
     .toString()
 
 /** Un titre de section, annoncé comme titre par TalkBack (navigation par titres). */
@@ -228,6 +226,8 @@ private fun PickerRow(
   selected: Boolean,
   onClick: () -> Unit,
 ) {
+  // un sous-dossier est lu avec son niveau : deux dossiers de même nom restent distincts
+  val description = if (depth == 0) label else stringResource(R.string.subfolder_level, label, depth + 1)
   Column {
     Text(
       text = label,
@@ -240,6 +240,7 @@ private fun PickerRow(
           .semantics {
             role = Role.Button
             this.selected = selected
+            contentDescription = description
           }.padding(start = (16 + depth * 20).dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
     )
     HorizontalDivider()

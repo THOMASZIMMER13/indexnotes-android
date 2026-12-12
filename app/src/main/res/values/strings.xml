@@ -46,6 +46,14 @@
     <string name="sync_offline">Google Drive : hors ligne. Les modifications seront envoyées au retour du réseau.</string>
     <string name="sync_error">Google Drive : erreur de synchronisation (%1$s)</string>
     <string name="sync_where">Tous vos dossiers et notes, dans le dossier « IndexNotes » de votre Google Drive.</string>
+    <string name="sync_done_now">Synchronisation terminée</string>
+    <plurals name="sync_conflicts">
+        <item quantity="one">%d note modifiée sur deux appareils : les deux versions sont gardées, l\'une avec « (conflit) » dans son titre</item>
+        <item quantity="many">%d notes modifiées sur deux appareils : les deux versions sont gardées, l\'une avec « (conflit) » dans son titre</item>
+        <item quantity="other">%d notes modifiées sur deux appareils : les deux versions sont gardées, l\'une avec « (conflit) » dans son titre</item>
+    </plurals>
+    <string name="note_updated_elsewhere">Note mise à jour depuis un autre appareil</string>
+    <string name="subfolder_level">%1$s, sous-dossier de niveau %2$d</string>
     <string name="sync_connect">Se connecter à Google Drive</string>
     <string name="sync_grant">Autoriser l\'accès à Google Drive</string>
     <string name="sync_now">Synchroniser maintenant</string>
