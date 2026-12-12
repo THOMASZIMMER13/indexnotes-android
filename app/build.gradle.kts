@@ -18,6 +18,8 @@ android {
     versionCode = 1
     versionName = "0.1.0"
 
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
     // the commit this APK was built from (GitHub's on the CI, "dev" locally)
     buildConfigField("String", "GIT_SHA", "\"${System.getenv("GITHUB_SHA") ?: "dev"}\"")
   }
@@ -37,7 +39,10 @@ android {
 
   buildTypes {
     release {
-      isMinifyEnabled = false
+      // R8 : code et ressources inutilisés retirés, APK bien plus léger et démarrage plus rapide
+      isMinifyEnabled = true
+      isShrinkResources = true
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
     }
     debug {
@@ -108,4 +113,12 @@ dependencies {
   testRuntimeOnly(libs.junit.platform.launcher)
   testImplementation(libs.mockk)
   testImplementation(libs.kotlinx.coroutines.test)
+
+  // tests sur émulateur : migrations de la base, écrans avec vérifications d'accessibilité
+  androidTestImplementation(platform(libs.androidx.compose.bom))
+  androidTestImplementation(libs.androidx.test.ext.junit)
+  androidTestImplementation(libs.androidx.test.runner)
+  androidTestImplementation(libs.androidx.ui.test.junit4)
+  androidTestImplementation(libs.androidx.ui.test.junit4.accessibility)
+  debugImplementation(libs.androidx.ui.test.manifest)
 }

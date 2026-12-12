@@ -1,0 +1,7 @@
+# Règles R8 d'IndexNotes.
+#
+# Room, Hilt, Moshi (adaptateurs générés par @JsonClass), les services Google Play, Compose et la
+# biométrie apportent leurs propres règles. Rien d'autre n'est lu par réflexion : ce fichier reste
+# volontairement presque vide. Les numéros de ligne sont gardés pour lire une trace de plantage.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
