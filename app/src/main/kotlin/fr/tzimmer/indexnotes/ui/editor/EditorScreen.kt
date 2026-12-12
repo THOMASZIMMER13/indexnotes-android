@@ -28,7 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -61,7 +61,7 @@ fun EditorScreen(
   val folderId by viewModel.folderId.collectAsStateWithLifecycle()
   val tree by viewModel.tree.collectAsStateWithLifecycle()
   val announce = rememberAnnouncer()
-  val context = LocalContext.current
+  val resources = LocalResources.current
   var moving by remember { mutableStateOf(false) }
   var deleting by remember { mutableStateOf(false) }
   val titleFocus = remember { FocusRequester() }
@@ -150,8 +150,8 @@ fun EditorScreen(
       currentFolderId = folderId,
       onPick = { target ->
         viewModel.move(target)
-        val name = tree.firstOrNull { it.folder.id == target }?.folder?.name ?: context.getString(R.string.no_folder)
-        announce(context.getString(R.string.note_moved, name))
+        val name = tree.firstOrNull { it.folder.id == target }?.folder?.name ?: resources.getString(R.string.no_folder)
+        announce(resources.getString(R.string.note_moved, name))
         moving = false
       },
       onDismiss = { moving = false },
@@ -165,7 +165,7 @@ fun EditorScreen(
       confirmLabel = stringResource(R.string.action_delete),
       onConfirm = {
         viewModel.delete()
-        announce(context.getString(R.string.note_deleted))
+        announce(resources.getString(R.string.note_deleted))
         deleting = false
         onBack()
       },

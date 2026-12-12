@@ -32,7 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -98,7 +98,7 @@ fun HomeScreen(
   val editMode by viewModel.editMode.collectAsStateWithLifecycle()
   var dialog by remember { mutableStateOf<HomeDialog?>(null) }
   val announce = rememberAnnouncer()
-  val context = LocalContext.current
+  val resources = LocalResources.current
   val title = stringResource(R.string.home_title)
 
   Scaffold(
@@ -110,7 +110,7 @@ fun HomeScreen(
           TextButton(
             onClick = {
               viewModel.toggleEditMode()
-              announce(context.getString(if (editMode) R.string.edit_mode_off else R.string.edit_mode_on))
+              announce(resources.getString(if (editMode) R.string.edit_mode_off else R.string.edit_mode_on))
             },
           ) { Text(stringResource(if (editMode) R.string.action_done else R.string.action_edit)) }
         },
@@ -215,7 +215,7 @@ fun HomeScreen(
         confirmLabel = stringResource(R.string.action_create),
         onConfirm = { name ->
           viewModel.createFolder(name, current.parent?.folder?.id)
-          announce(context.getString(R.string.folder_created, name.trim()))
+          announce(resources.getString(R.string.folder_created, name.trim()))
           dialog = null
         },
         onDismiss = { dialog = null },
@@ -230,7 +230,7 @@ fun HomeScreen(
         confirmLabel = stringResource(R.string.action_ok),
         onConfirm = { name ->
           viewModel.renameFolder(current.node.folder.id, name)
-          announce(context.getString(R.string.folder_renamed, name.trim()))
+          announce(resources.getString(R.string.folder_renamed, name.trim()))
           dialog = null
         },
         onDismiss = { dialog = null },
@@ -244,7 +244,7 @@ fun HomeScreen(
         confirmLabel = stringResource(R.string.action_delete),
         onConfirm = {
           viewModel.deleteFolder(current.node.folder.id)
-          announce(context.getString(R.string.folder_deleted))
+          announce(resources.getString(R.string.folder_deleted))
           dialog = null
         },
         onDismiss = { dialog = null },
