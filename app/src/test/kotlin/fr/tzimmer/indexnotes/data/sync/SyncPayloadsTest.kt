@@ -17,7 +17,8 @@ class SyncPayloadsTest {
 
     val back = requireNotNull(adapter.fromJson(adapter.toJson(note.toPayload()))).toEntity()
 
-    assertEquals(note.copy(dirty = false), back)
+    // reçue de Drive : à jour, et sa version devient la référence de la prochaine synchronisation
+    assertEquals(note.copy(dirty = false, syncedUpdatedAt = 2), back)
     assertFalse(back.dirty)
   }
 
@@ -29,7 +30,7 @@ class SyncPayloadsTest {
     val back = requireNotNull(adapter.fromJson(adapter.toJson(folder.toPayload()))).toEntity()
 
     assertEquals(5L, back.deletedAt)
-    assertEquals(folder.copy(dirty = false), back)
+    assertEquals(folder.copy(dirty = false, syncedUpdatedAt = 5), back)
   }
 
   @Test

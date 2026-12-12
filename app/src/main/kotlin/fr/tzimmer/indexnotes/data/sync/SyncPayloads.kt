@@ -50,8 +50,22 @@ data class DriveFileList(
 fun FolderEntity.toPayload() = FolderPayload(id, parentId, name, createdAt, updatedAt, position, deletedAt)
 
 /** Reçu de Drive : à jour, donc plus « à synchroniser ». */
-fun FolderPayload.toEntity() = FolderEntity(id, parentId, name, createdAt, updatedAt, position, deletedAt, dirty = false)
+fun FolderPayload.toEntity() =
+  FolderEntity(id, parentId, name, createdAt, updatedAt, position, deletedAt, dirty = false, syncedUpdatedAt = updatedAt)
 
 fun NoteEntity.toPayload() = NotePayload(id, folderId, title, body, createdAt, updatedAt, pinned, deletedAt, locked)
 
-fun NotePayload.toEntity() = NoteEntity(id, folderId, title, body, createdAt, updatedAt, pinned, deletedAt, dirty = false, locked = locked)
+fun NotePayload.toEntity() =
+  NoteEntity(
+    id,
+    folderId,
+    title,
+    body,
+    createdAt,
+    updatedAt,
+    pinned,
+    deletedAt,
+    dirty = false,
+    locked = locked,
+    syncedUpdatedAt = updatedAt,
+  )

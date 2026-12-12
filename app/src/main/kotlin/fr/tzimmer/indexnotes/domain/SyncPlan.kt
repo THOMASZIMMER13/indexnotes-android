@@ -6,13 +6,18 @@ enum class SyncKind {
   NOTE,
 }
 
-/** Un élément du téléphone, vu par la synchronisation. [empty] : une note sans titre ni texte. */
+/**
+ * Un élément du téléphone, vu par la synchronisation. [base] : la version de Drive connue à la
+ * dernière synchronisation (null : jamais synchronisé, ou synchronisé avant cette information).
+ * [empty] : une note sans titre ni texte.
+ */
 data class LocalRecord(
   val id: String,
   val kind: SyncKind,
   val updatedAt: Long,
   val dirty: Boolean,
   val empty: Boolean = false,
+  val base: Long? = null,
 )
 
 /** Un élément de Google Drive : son fichier et la date de modification de l'élément qu'il contient. */
@@ -48,16 +53,29 @@ sealed interface SyncAction {
     override val kind: SyncKind,
     val updatedAt: Long,
   ) : SyncAction
+
+  /**
+   * Une note modifiée des deux côtés depuis la dernière synchronisation : la version de Drive
+   * devient la note, celle du téléphone est gardée en copie « (conflit) ». Rien n'est perdu.
+   */
+  data class Conflict(
+    override val id: String,
+    override val kind: SyncKind,
+    val fileId: String,
+  ) : SyncAction
 }
 
 /**
- * Le plan d'une synchronisation, élément par élément, la modification la plus récente gagnant :
- * - seulement sur le téléphone : envoyé ;
- * - seulement sur Drive : téléchargé ;
- * - des deux côtés : le plus récent remplace l'autre ; à égalité, rien à transférer.
+ * Le plan d'une synchronisation, élément par élément :
+ * - seulement sur le téléphone : envoyé ; seulement sur Drive : téléchargé ;
+ * - modifié sur Drive seulement (sa version a changé depuis [LocalRecord.base]) : téléchargé ;
+ * - modifié sur le téléphone seulement : envoyé ;
+ * - modifié des deux côtés : une note devient un [SyncAction.Conflict] (deux versions gardées),
+ *   un dossier garde la modification la plus récente.
  *
- * Une note vide (créée puis laissée vide) n'est jamais envoyée : elle n'est pas gardée.
- * Les dossiers passent avant les notes, pour qu'une note arrive toujours après son dossier.
+ * Sans [LocalRecord.base] (avant la première synchronisation avec cette information), la
+ * modification la plus récente gagne. Une note vide n'est jamais envoyée. Les dossiers passent
+ * avant les notes, pour qu'une note arrive toujours après son dossier.
  */
 fun planSync(
   local: List<LocalRecord>,
@@ -69,13 +87,11 @@ fun planSync(
 
   for (item in local) {
     val match = remoteById[item.kind to item.id]
-    when {
-      match == null && item.empty -> Unit
-      match == null -> actions += SyncAction.Upload(item.id, item.kind, fileId = null)
-      item.updatedAt > match.updatedAt -> actions += SyncAction.Upload(item.id, item.kind, match.fileId)
-      match.updatedAt > item.updatedAt -> actions += SyncAction.Download(item.id, item.kind, match.fileId)
-      item.dirty -> actions += SyncAction.MarkClean(item.id, item.kind, item.updatedAt)
+    if (match == null) {
+      if (item.empty.not()) actions += SyncAction.Upload(item.id, item.kind, fileId = null)
+      continue
     }
+    planPair(item, match)?.let { actions += it }
   }
 
   for (item in remote) {
@@ -83,4 +99,32 @@ fun planSync(
   }
 
   return actions.sortedBy { if (it.kind == SyncKind.FOLDER) 0 else 1 }
+}
+
+private fun planPair(
+  item: LocalRecord,
+  match: RemoteRecord,
+): SyncAction? {
+  val upload = SyncAction.Upload(item.id, item.kind, match.fileId)
+  val download = SyncAction.Download(item.id, item.kind, match.fileId)
+  val clean = SyncAction.MarkClean(item.id, item.kind, item.updatedAt)
+  val base = item.base
+
+  // sans version de référence : la modification la plus récente gagne
+  if (base == null) {
+    return when {
+      match.updatedAt > item.updatedAt -> download
+      match.updatedAt < item.updatedAt -> upload
+      else -> clean
+    }
+  }
+
+  val remoteChanged = match.updatedAt != base
+  return when {
+    item.dirty.not() -> if (remoteChanged) download else null
+    remoteChanged.not() -> upload
+    item.kind == SyncKind.NOTE -> SyncAction.Conflict(item.id, item.kind, match.fileId)
+    match.updatedAt > item.updatedAt -> download
+    else -> upload
+  }
 }

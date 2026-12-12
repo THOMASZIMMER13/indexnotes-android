@@ -75,3 +75,22 @@ fun fileNameFor(
     .trim()
     .take(60)
     .ifEmpty { fallbackTitle } + ".md"
+
+/**
+ * Le titre de la copie gardée lors d'un conflit : « Courses (conflit) » ; sans titre, la première
+ * ligne du texte, sinon « Note ».
+ */
+fun conflictTitle(
+  title: String,
+  body: String,
+): String {
+  val base =
+    title.trim().ifEmpty {
+      body
+        .lineSequence()
+        .map { it.trim() }
+        .firstOrNull { it.isNotEmpty() }
+        ?.take(60) ?: "Note"
+    }
+  return "$base (conflit)"
+}

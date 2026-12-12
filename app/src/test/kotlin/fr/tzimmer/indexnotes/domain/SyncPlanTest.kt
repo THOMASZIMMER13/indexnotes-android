@@ -2,6 +2,7 @@ package fr.tzimmer.indexnotes.domain
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 
 class SyncPlanTest {
@@ -11,7 +12,8 @@ class SyncPlanTest {
     dirty: Boolean = true,
     kind: SyncKind = SyncKind.NOTE,
     empty: Boolean = false,
-  ) = LocalRecord(id, kind, updatedAt, dirty, empty)
+    base: Long? = null,
+  ) = LocalRecord(id, kind, updatedAt, dirty, empty, base)
 
   private fun remote(
     id: String,
@@ -30,25 +32,6 @@ class SyncPlanTest {
   }
 
   @Test
-  fun `the most recent side wins`() {
-    assertEquals(
-      listOf(SyncAction.Upload("a", SyncKind.NOTE, "file-a")),
-      planSync(listOf(local("a", 20)), listOf(remote("a", 10))),
-    )
-    // modified on the phone but older than Drive's version: Drive's wins
-    assertEquals(
-      listOf(SyncAction.Download("a", SyncKind.NOTE, "file-a")),
-      planSync(listOf(local("a", 10, dirty = true)), listOf(remote("a", 20))),
-    )
-  }
-
-  @Test
-  fun `the same on both sides transfers nothing, only clears the dirty mark`() {
-    assertEquals(listOf(SyncAction.MarkClean("a", SyncKind.NOTE, 10)), planSync(listOf(local("a", 10)), listOf(remote("a", 10))))
-    assertTrue(planSync(listOf(local("a", 10, dirty = false)), listOf(remote("a", 10))).isEmpty())
-  }
-
-  @Test
   fun `an empty note is never uploaded`() {
     assertTrue(planSync(listOf(local("a", 10, empty = true)), emptyList()).isEmpty())
   }
@@ -61,9 +44,68 @@ class SyncPlanTest {
   }
 
   @Test
-  fun `a folder and a note may share nothing but their kind decides the match`() {
+  fun `a folder and a note with the same id are different items`() {
     val plan = planSync(listOf(local("x", 10, kind = SyncKind.FOLDER)), listOf(remote("x", 10, kind = SyncKind.NOTE)))
 
     assertEquals(2, plan.size)
+  }
+
+  @Nested
+  inner class WithoutBase {
+    @Test
+    fun `the most recent side wins`() {
+      assertEquals(listOf(SyncAction.Upload("a", SyncKind.NOTE, "file-a")), planSync(listOf(local("a", 20)), listOf(remote("a", 10))))
+      assertEquals(listOf(SyncAction.Download("a", SyncKind.NOTE, "file-a")), planSync(listOf(local("a", 10)), listOf(remote("a", 20))))
+    }
+
+    @Test
+    fun `the same on both sides only records the base`() {
+      assertEquals(listOf(SyncAction.MarkClean("a", SyncKind.NOTE, 10)), planSync(listOf(local("a", 10)), listOf(remote("a", 10))))
+      assertEquals(
+        listOf(SyncAction.MarkClean("a", SyncKind.NOTE, 10)),
+        planSync(listOf(local("a", 10, dirty = false)), listOf(remote("a", 10))),
+      )
+    }
+  }
+
+  @Nested
+  inner class WithBase {
+    @Test
+    fun `nothing changed anywhere, nothing to do`() {
+      assertTrue(planSync(listOf(local("a", 10, dirty = false, base = 10)), listOf(remote("a", 10))).isEmpty())
+    }
+
+    @Test
+    fun `changed on Drive only is downloaded, whatever the phones' clocks`() {
+      // Drive's version is "older" by the clock but it is not the one this phone knew
+      assertEquals(
+        listOf(SyncAction.Download("a", SyncKind.NOTE, "file-a")),
+        planSync(listOf(local("a", 50, dirty = false, base = 10)), listOf(remote("a", 30))),
+      )
+    }
+
+    @Test
+    fun `changed on the phone only is uploaded`() {
+      assertEquals(
+        listOf(SyncAction.Upload("a", SyncKind.NOTE, "file-a")),
+        planSync(listOf(local("a", 20, base = 10)), listOf(remote("a", 10))),
+      )
+    }
+
+    @Test
+    fun `a note changed on both sides keeps both versions`() {
+      assertEquals(
+        listOf(SyncAction.Conflict("a", SyncKind.NOTE, "file-a")),
+        planSync(listOf(local("a", 20, base = 10)), listOf(remote("a", 30))),
+      )
+    }
+
+    @Test
+    fun `a folder changed on both sides keeps the most recent change`() {
+      assertEquals(
+        listOf(SyncAction.Download("f", SyncKind.FOLDER, "file-f")),
+        planSync(listOf(local("f", 20, kind = SyncKind.FOLDER, base = 10)), listOf(remote("f", 30, kind = SyncKind.FOLDER))),
+      )
+    }
   }
 }

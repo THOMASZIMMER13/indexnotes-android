@@ -26,6 +26,8 @@ data class FolderEntity(
   val position: Int = 0,
   val deletedAt: Long? = null,
   val dirty: Boolean = true,
+  // la version (updatedAt) connue de Drive à la dernière synchronisation ; null : jamais synchronisé
+  val syncedUpdatedAt: Long? = null,
 )
 
 /**
@@ -57,4 +59,6 @@ data class NoteEntity(
   val dirty: Boolean = true,
   // verrouillée : son texte ne s'ouvre qu'après l'empreinte ou le code du téléphone
   val locked: Boolean = false,
+  // la version (updatedAt) connue de Drive à la dernière synchronisation ; null : jamais synchronisée
+  val syncedUpdatedAt: Long? = null,
 )

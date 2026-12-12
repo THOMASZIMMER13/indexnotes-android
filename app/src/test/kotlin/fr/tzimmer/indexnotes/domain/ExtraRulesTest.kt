@@ -43,6 +43,13 @@ class ExtraRulesTest {
   }
 
   @Test
+  fun `a conflict copy is named after the note`() {
+    assertEquals("Courses (conflit)", conflictTitle(" Courses ", "Pain"))
+    assertEquals("Pain (conflit)", conflictTitle("", "\nPain\nLait"))
+    assertEquals("Note (conflit)", conflictTitle("", ""))
+  }
+
+  @Test
   fun `markdown export and file name`() {
     val note = Note("1", null, "Courses: samedi", "- [ ] Pain", 0, 0)
 

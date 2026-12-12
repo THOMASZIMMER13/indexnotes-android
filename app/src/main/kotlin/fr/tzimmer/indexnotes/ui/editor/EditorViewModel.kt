@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import fr.tzimmer.indexnotes.data.repository.NoteContent
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.domain.FolderNode
 import fr.tzimmer.indexnotes.domain.Note
@@ -12,9 +13,12 @@ import fr.tzimmer.indexnotes.domain.folderTree
 import fr.tzimmer.indexnotes.domain.toggleChecklistItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -76,6 +80,14 @@ class EditorViewModel
     private var saveJob: Job? = null
     private var deleted = false
 
+    // le contenu enregistré sur lequel l'éditeur s'appuie, pour reconnaître un conflit
+    private var base: NoteContent? = null
+
+    private val _updatedElsewhere = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** La note vient d'être mise à jour depuis un autre appareil (à annoncer). */
+    val updatedElsewhere: SharedFlow<Unit> = _updatedElsewhere.asSharedFlow()
+
     init {
       viewModelScope.launch {
         val note = repository.observeNote(noteId).first()
@@ -85,8 +97,23 @@ class EditorViewModel
           _folderId.value = note.folderId
           _locked.value = note.locked
           _isNew.value = note.title.isBlank() && note.body.isBlank()
+          base = NoteContent(note.title, note.body)
         }
         _loaded.value = true
+
+        // modifiée ailleurs (synchronisation) pendant que l'éditeur est ouvert : si rien n'est en
+        // cours de frappe, l'éditeur affiche la nouvelle version ; sinon l'enregistrement suivant
+        // gardera l'autre version en copie « (conflit) »
+        repository.observeNote(noteId).collect { current ->
+          val content = current?.let { NoteContent(it.title, it.body) } ?: return@collect
+          if (content == base || _saved.value.not()) return@collect
+          base = content
+          if (content != NoteContent(_title.value, _body.value)) {
+            _title.value = content.title
+            _body.value = content.body
+            _updatedElsewhere.tryEmit(Unit)
+          }
+        }
       }
     }
 
@@ -107,7 +134,9 @@ class EditorViewModel
       saveJob =
         viewModelScope.launch {
           delay(SAVE_DELAY_MS)
-          repository.updateNote(noteId, _title.value, _body.value)
+          val content = NoteContent(_title.value, _body.value)
+          repository.updateNote(noteId, content.title, content.body, base)
+          base = content
           _saved.value = true
         }
     }
@@ -153,7 +182,7 @@ class EditorViewModel
 
     override fun onCleared() {
       // l'éditeur se ferme : dernier enregistrement (et une note restée vide n'est pas gardée)
-      if (deleted.not() && _loaded.value) repository.saveOnLeave(noteId, _title.value, _body.value)
+      if (deleted.not() && _loaded.value) repository.saveOnLeave(noteId, _title.value, _body.value, base)
     }
 
     private companion object {

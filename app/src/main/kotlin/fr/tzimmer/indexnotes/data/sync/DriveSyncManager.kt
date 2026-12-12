@@ -6,22 +6,29 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import com.squareup.moshi.JsonDataException
+import com.squareup.moshi.JsonEncodingException
 import com.squareup.moshi.Moshi
 import dagger.hilt.android.qualifiers.ApplicationContext
 import fr.tzimmer.indexnotes.data.local.FolderDao
 import fr.tzimmer.indexnotes.data.local.NoteDao
 import fr.tzimmer.indexnotes.data.log.AppLog
+import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.domain.LocalRecord
 import fr.tzimmer.indexnotes.domain.RemoteRecord
 import fr.tzimmer.indexnotes.domain.SyncAction
 import fr.tzimmer.indexnotes.domain.SyncKind
 import fr.tzimmer.indexnotes.domain.planSync
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
@@ -76,6 +83,7 @@ class DriveSyncManager
     private val noteDao: NoteDao,
     private val prefs: SyncPreferences,
     private val log: AppLog,
+    private val repository: NotesRepository,
     moshi: Moshi,
   ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -83,6 +91,11 @@ class DriveSyncManager
     private val folderAdapter = moshi.adapter(FolderPayload::class.java)
     private val noteAdapter = moshi.adapter(NotePayload::class.java)
     private var started = false
+
+    private val _conflicts = MutableSharedFlow<Int>(extraBufferCapacity = 1)
+
+    /** Des copies « (conflit) » viennent d'être créées (combien), pour l'annoncer. */
+    val conflicts: SharedFlow<Int> = _conflicts.asSharedFlow()
 
     private val _state =
       MutableStateFlow<SyncState>(if (prefs.enabled) SyncState.Synced(prefs.lastSyncAt ?: 0L) else SyncState.NotConnected)
@@ -187,13 +200,37 @@ class DriveSyncManager
           }
 
         try {
-          val summary = runSync(token)
+          val summary =
+            try {
+              runSync(token)
+            } catch (error: DriveException) {
+              // jeton refusé (expiré, ou accès retiré puis rendu) : un jeton neuf, une seule fois
+              if (error.code != HTTP_UNAUTHORIZED) throw error
+              auth.clearToken(token)
+              when (val outcome = auth.authorize()) {
+                is AuthOutcome.Token -> {
+                  runSync(outcome.value)
+                }
+
+                is AuthOutcome.NeedsConsent -> {
+                  _state.value = SyncState.NeedsConsent(outcome.intent)
+                  return
+                }
+
+                is AuthOutcome.Failed -> {
+                  throw error
+                }
+              }
+            }
           val now = System.currentTimeMillis()
           prefs.lastSyncAt = now
           _state.value = SyncState.Synced(now)
           log.log(
-            "Synchronisation terminée : ${summary.uploaded} envoyés, ${summary.downloaded} reçus, ${summary.deleted} effacés de Drive",
+            "Synchronisation terminée : ${summary.uploaded} envoyés, ${summary.downloaded} reçus, " +
+              "${summary.deleted} effacés de Drive, ${summary.conflicts} conflits",
           )
+        } catch (error: CancellationException) {
+          throw error
         } catch (error: DriveException) {
           // le dossier « IndexNotes » a été supprimé de Drive : il sera recréé la prochaine fois
           if (error.code == HTTP_NOT_FOUND) prefs.rootFolderId = null
@@ -202,6 +239,10 @@ class DriveSyncManager
         } catch (error: IOException) {
           log.log("Synchronisation interrompue : réseau (${error.javaClass.simpleName})")
           _state.value = SyncState.Offline(prefs.lastSyncAt)
+        } catch (error: Exception) {
+          // tout le reste : jamais de plantage de l'app, l'erreur est dite et notée
+          log.log("Synchronisation : erreur inattendue (${error.javaClass.simpleName}: ${error.message})")
+          _state.value = SyncState.Error(error.message ?: error.javaClass.simpleName, prefs.lastSyncAt)
         }
       }
     }
@@ -211,6 +252,7 @@ class DriveSyncManager
       val uploaded: Int,
       val downloaded: Int,
       val deleted: Int,
+      val conflicts: Int,
     )
 
     private suspend fun runSync(token: String): SyncSummary {
@@ -234,23 +276,48 @@ class DriveSyncManager
       val folders = folderDao.getAll().associateBy { it.id }
       val notes = noteDao.getAll().associateBy { it.id }
       val local =
-        folders.values.map { LocalRecord(it.id, SyncKind.FOLDER, it.updatedAt, it.dirty) } +
+        folders.values.map { LocalRecord(it.id, SyncKind.FOLDER, it.updatedAt, it.dirty, base = it.syncedUpdatedAt) } +
           notes.values.map {
-            LocalRecord(it.id, SyncKind.NOTE, it.updatedAt, it.dirty, empty = it.title.isBlank() && it.body.isBlank())
+            LocalRecord(
+              it.id,
+              SyncKind.NOTE,
+              it.updatedAt,
+              it.dirty,
+              empty = it.title.isBlank() && it.body.isBlank(),
+              base = it.syncedUpdatedAt,
+            )
           }
 
       val plan = planSync(local, kept)
       for (action in plan) {
         when (action) {
-          is SyncAction.Upload -> upload(token, root, action, folders, notes)
-          is SyncAction.Download -> download(token, action)
-          is SyncAction.MarkClean -> markClean(action.kind, action.id, action.updatedAt)
+          is SyncAction.Upload -> {
+            upload(token, root, action, folders, notes)
+          }
+
+          is SyncAction.Download -> {
+            download(token, action.kind, action.fileId)
+          }
+
+          is SyncAction.MarkClean -> {
+            markClean(action.kind, action.id, action.updatedAt)
+          }
+
+          is SyncAction.Conflict -> {
+            // la version du téléphone est gardée en copie « (conflit) », puis celle de Drive arrive
+            notes[action.id]?.let { repository.keepConflictCopy(it) }
+            download(token, action.kind, action.fileId)
+            log.log("Conflit : une note modifiée sur deux appareils, les deux versions sont gardées")
+          }
         }
       }
+      val conflicts = plan.count { it is SyncAction.Conflict }
+      if (conflicts > 0) _conflicts.tryEmit(conflicts)
       return SyncSummary(
         uploaded = plan.count { it is SyncAction.Upload },
         downloaded = plan.count { it is SyncAction.Download },
         deleted = purged.size,
+        conflicts = conflicts,
       )
     }
 
@@ -282,21 +349,29 @@ class DriveSyncManager
 
     private suspend fun download(
       token: String,
-      action: SyncAction.Download,
+      kind: SyncKind,
+      fileId: String,
     ) {
-      val json = api.download(token, action.fileId)
-      when (action.kind) {
-        SyncKind.FOLDER -> {
-          folderAdapter.fromJson(json)?.let { folderDao.upsert(it.toEntity()) }
-        }
+      val json = api.download(token, fileId)
+      try {
+        when (kind) {
+          SyncKind.FOLDER -> {
+            folderAdapter.fromJson(json)?.let { folderDao.upsert(it.toEntity()) }
+          }
 
-        SyncKind.NOTE -> {
-          noteAdapter.fromJson(json)?.let { payload ->
-            // une note dont le dossier n'est pas (encore) là reste visible, sans dossier
-            val folderId = payload.folderId?.takeIf { folderDao.get(it) != null }
-            noteDao.upsert(payload.toEntity().copy(folderId = folderId))
+          SyncKind.NOTE -> {
+            noteAdapter.fromJson(json)?.let { payload ->
+              // une note dont le dossier n'est pas (encore) là reste visible, sans dossier
+              val folderId = payload.folderId?.takeIf { folderDao.get(it) != null }
+              noteDao.upsert(payload.toEntity().copy(folderId = folderId))
+            }
           }
         }
+      } catch (error: JsonDataException) {
+        // un fichier abîmé sur Drive n'arrête pas la synchronisation de tout le reste
+        log.log("Synchronisation : fichier Drive illisible ignoré ($fileId)")
+      } catch (error: JsonEncodingException) {
+        log.log("Synchronisation : fichier Drive illisible ignoré ($fileId)")
       }
     }
 
@@ -331,5 +406,6 @@ class DriveSyncManager
     private companion object {
       const val CHANGE_DEBOUNCE_MS = 5_000L
       const val HTTP_NOT_FOUND = 404
+      const val HTTP_UNAUTHORIZED = 401
     }
   }

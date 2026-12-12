@@ -3,12 +3,15 @@ package fr.tzimmer.indexnotes.data.sync
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import com.google.android.gms.auth.GoogleAuthUtil
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -38,7 +41,7 @@ sealed interface AuthOutcome {
 class DriveAuth
   @Inject
   constructor(
-    @ApplicationContext context: Context,
+    @ApplicationContext private val context: Context,
   ) {
     private val client = Identity.getAuthorizationClient(context)
     private val request = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(DRIVE_FILE_SCOPE))).build()
@@ -57,6 +60,15 @@ class DriveAuth
             continuation.resume(outcome)
           }.addOnFailureListener { error -> continuation.resume(AuthOutcome.Failed(error.message ?: error.javaClass.simpleName)) }
       }
+
+    /**
+     * Oublie un jeton refusé par Drive (401), pour que la prochaine demande en obtienne un neuf
+     * plutôt que la même copie gardée en cache par les services Google.
+     */
+    @Suppress("DEPRECATION")
+    suspend fun clearToken(token: String) {
+      withContext(Dispatchers.IO) { runCatching { GoogleAuthUtil.clearToken(context, token) } }
+    }
 
     /** Le résultat de l'écran de consentement. */
     fun fromConsent(data: Intent?): AuthOutcome =

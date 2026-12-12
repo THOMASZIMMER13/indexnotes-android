@@ -7,6 +7,7 @@ import fr.tzimmer.indexnotes.data.local.NoteEntity
 import fr.tzimmer.indexnotes.data.sync.SyncPreferences
 import fr.tzimmer.indexnotes.domain.Folder
 import fr.tzimmer.indexnotes.domain.Note
+import fr.tzimmer.indexnotes.domain.conflictTitle
 import fr.tzimmer.indexnotes.domain.folderWithDescendants
 import fr.tzimmer.indexnotes.domain.isTrashExpired
 import kotlinx.coroutines.CoroutineScope
@@ -90,14 +91,43 @@ class NotesRepository
       return id
     }
 
+    /**
+     * Enregistre le titre et le texte. [base] : le contenu sur lequel l'éditeur travaillait. Si
+     * le texte enregistré a changé entre-temps (une synchronisation depuis un autre appareil),
+     * cette autre version est gardée en copie « (conflit) » au lieu d'être écrasée. Épingler,
+     * verrouiller ou déplacer la note ne compte pas : seul le contenu est comparé.
+     */
     suspend fun updateNote(
       id: String,
       title: String,
       body: String,
+      base: NoteContent? = null,
     ) {
       val note = noteDao.get(id) ?: return
       if (note.title == title && note.body == body) return
-      noteDao.upsert(note.copy(title = title, body = body, updatedAt = clock(), dirty = true))
+      if (base != null && (note.title != base.title || note.body != base.body)) keepConflictCopy(note)
+      // toujours plus récente que la version remplacée, même si l'horloge du téléphone recule
+      val now = maxOf(clock(), note.updatedAt + 1)
+      noteDao.upsert(note.copy(title = title, body = body, updatedAt = now, dirty = true))
+    }
+
+    /** Garde [note] telle quelle dans une nouvelle note « (conflit) », dans le même dossier. */
+    suspend fun keepConflictCopy(note: NoteEntity): String {
+      val now = clock()
+      val id = UUID.randomUUID().toString()
+      noteDao.upsert(
+        note.copy(
+          id = id,
+          title = conflictTitle(note.title, note.body),
+          createdAt = now,
+          updatedAt = now,
+          pinned = false,
+          deletedAt = null,
+          dirty = true,
+          syncedUpdatedAt = null,
+        ),
+      )
+      return id
     }
 
     suspend fun moveNote(
@@ -127,10 +157,13 @@ class NotesRepository
       noteDao.upsert(note.copy(locked = locked, updatedAt = clock(), dirty = true))
     }
 
-    /** Une note restée vide (ni titre ni texte) quand on quitte l'éditeur n'est pas gardée. */
+    /**
+     * Une note restée vide (ni titre ni texte) quand on quitte l'éditeur n'est pas gardée ; si elle
+     * avait été synchronisée, son fichier part aussi de Drive (sinon elle reviendrait, pleine).
+     */
     suspend fun discardIfEmpty(id: String) {
       val note = noteDao.get(id) ?: return
-      if (note.title.isBlank() && note.body.isBlank()) noteDao.delete(id)
+      if (note.title.isBlank() && note.body.isBlank()) purgeNote(id)
     }
 
     /** « Supprimés récemment » : les dossiers, puis les notes, les plus récents d'abord. */
@@ -206,13 +239,20 @@ class NotesRepository
       id: String,
       title: String,
       body: String,
+      base: NoteContent?,
     ) {
       persistScope.launch {
-        updateNote(id, title, body)
+        updateNote(id, title, body, base)
         discardIfEmpty(id)
       }
     }
   }
+
+/** Le titre et le texte d'une note : ce que l'éditeur enregistre, et compare pour un conflit. */
+data class NoteContent(
+  val title: String,
+  val body: String,
+)
 
 internal fun FolderEntity.toFolder() =
   Folder(id = id, parentId = parentId, name = name, createdAt = createdAt, updatedAt = updatedAt, deletedAt = deletedAt)

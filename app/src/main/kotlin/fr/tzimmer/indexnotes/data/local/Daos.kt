@@ -25,7 +25,7 @@ interface FolderDao {
   suspend fun getAll(): List<FolderEntity>
 
   /** Envoyé à Google Drive : n'est plus « à synchroniser », sauf s'il a changé entre-temps. */
-  @Query("UPDATE folders SET dirty = 0 WHERE id = :id AND updatedAt = :updatedAt")
+  @Query("UPDATE folders SET dirty = 0, syncedUpdatedAt = :updatedAt WHERE id = :id AND updatedAt = :updatedAt")
   suspend fun markClean(
     id: String,
     updatedAt: Long,
@@ -65,7 +65,7 @@ interface NoteDao {
   suspend fun getAll(): List<NoteEntity>
 
   /** Envoyée à Google Drive : n'est plus « à synchroniser », sauf si elle a changé entre-temps. */
-  @Query("UPDATE notes SET dirty = 0 WHERE id = :id AND updatedAt = :updatedAt")
+  @Query("UPDATE notes SET dirty = 0, syncedUpdatedAt = :updatedAt WHERE id = :id AND updatedAt = :updatedAt")
   suspend fun markClean(
     id: String,
     updatedAt: Long,

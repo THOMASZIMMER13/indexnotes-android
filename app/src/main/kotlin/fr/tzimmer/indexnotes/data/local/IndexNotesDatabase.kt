@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 @Database(
   entities = [FolderEntity::class, NoteEntity::class],
-  version = 2,
+  version = 3,
   exportSchema = true,
 )
 abstract class IndexNotesDatabase : RoomDatabase() {
@@ -25,5 +25,18 @@ val MIGRATION_1_2 =
   object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
       db.execSQL("ALTER TABLE notes ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
+    }
+  }
+
+/**
+ * Version 3 : la version connue de Drive à la dernière synchronisation, pour reconnaître un vrai
+ * conflit (modifié des deux côtés) sans dépendre de l'heure des téléphones. Vide au départ :
+ * la première synchronisation la remplit.
+ */
+val MIGRATION_2_3 =
+  object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+      db.execSQL("ALTER TABLE notes ADD COLUMN syncedUpdatedAt INTEGER")
+      db.execSQL("ALTER TABLE folders ADD COLUMN syncedUpdatedAt INTEGER")
     }
   }
