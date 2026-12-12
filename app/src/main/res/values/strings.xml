@@ -130,6 +130,26 @@
     <string name="checklist_empty_item">(case sans texte)</string>
     <string name="checklist_added">Case « %1$s » ajoutée</string>
 
+    <!-- Barre d'outils -->
+    <string name="action_bullet">Puce</string>
+    <string name="bullet_added">Puce ajoutée</string>
+    <string name="bullet_removed">Puce retirée</string>
+    <string name="action_undo">Annuler la dernière modification</string>
+    <string name="action_redo">Rétablir la modification</string>
+    <string name="undone">Modification annulée</string>
+    <string name="redone">Modification rétablie</string>
+    <string name="word_count">%1$s, %2$s</string>
+    <plurals name="words">
+        <item quantity="one">%d mot</item>
+        <item quantity="many">%d mots</item>
+        <item quantity="other">%d mots</item>
+    </plurals>
+    <plurals name="characters">
+        <item quantity="one">%d caractère</item>
+        <item quantity="many">%d caractères</item>
+        <item quantity="other">%d caractères</item>
+    </plurals>
+
     <!-- Dictée -->
     <string name="action_dictate">Dicter</string>
     <string name="dictation_prompt">Dictez votre texte</string>

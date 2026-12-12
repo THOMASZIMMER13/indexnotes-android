@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import fr.tzimmer.indexnotes.data.repository.NoteContent
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
+import fr.tzimmer.indexnotes.domain.EditHistory
 import fr.tzimmer.indexnotes.domain.FolderNode
 import fr.tzimmer.indexnotes.domain.Note
 import fr.tzimmer.indexnotes.domain.addChecklistItem
@@ -123,15 +124,49 @@ class EditorViewModel
       }
     }
 
-    fun setTitle(value: String) {
-      _title.value = value
+    private val history = EditHistory<NoteContent>()
+
+    private val _canUndo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+
+    private val _canRedo = MutableStateFlow(false)
+    val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
+
+    fun setTitle(value: String) = change(NoteContent(value, _body.value))
+
+    fun setBody(value: String) = change(NoteContent(_title.value, value))
+
+    /**
+     * Une modification : l'état quitté rejoint l'historique (une frappe continue n'y compte que
+     * pour une étape), puis la note est enregistrée après l'anti-rebond. [step] : une action
+     * de la barre d'outils, toujours annulable à elle seule.
+     */
+    private fun change(
+      content: NoteContent,
+      step: Boolean = false,
+    ) {
+      val current = NoteContent(_title.value, _body.value)
+      if (content == current) return
+      if (_loaded.value) history.record(current, System.currentTimeMillis(), step)
+      apply(content)
+    }
+
+    private fun apply(content: NoteContent) {
+      _title.value = content.title
+      _body.value = content.body
+      _canUndo.value = history.canUndo
+      _canRedo.value = history.canRedo
       scheduleSave()
     }
 
-    fun setBody(value: String) {
-      _body.value = value
-      scheduleSave()
-    }
+    /** « Annuler » : revient à l'état d'avant la dernière modification. */
+    fun undo(): Boolean = history.undo(NoteContent(_title.value, _body.value))?.let { apply(it) } != null
+
+    /** « Rétablir » : refait la modification annulée. */
+    fun redo(): Boolean = history.redo(NoteContent(_title.value, _body.value))?.let { apply(it) } != null
+
+    /** Remplace le texte depuis la barre d'outils (puce…), comme une étape à part. */
+    fun setBodyAsStep(value: String) = change(NoteContent(_title.value, value), step = true)
 
     private fun scheduleSave() {
       if (_loaded.value.not()) return
@@ -148,16 +183,16 @@ class EditorViewModel
     }
 
     /** Coche ou décoche la case de la ligne [line] du texte. */
-    fun toggleChecklist(line: Int) = setBody(toggleChecklistItem(_body.value, line))
+    fun toggleChecklist(line: Int) = setBodyAsStep(toggleChecklistItem(_body.value, line))
 
     /** Ajoute une case non cochée à la fin du texte. */
-    fun addChecklist(text: String) = setBody(addChecklistItem(_body.value, text))
+    fun addChecklist(text: String) = setBodyAsStep(addChecklistItem(_body.value, text))
 
     /** Ajoute le texte dicté à la fin, sur une nouvelle ligne. */
     fun appendDictation(text: String) {
       val spoken = text.trim()
       if (spoken.isEmpty()) return
-      setBody(if (_body.value.isBlank()) spoken else _body.value.trimEnd() + "\n" + spoken)
+      setBodyAsStep(if (_body.value.isBlank()) spoken else _body.value.trimEnd() + "\n" + spoken)
     }
 
     /** La note telle qu'elle est à l'écran, pour la partager ou l'exporter. */

@@ -21,6 +21,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Mic
@@ -51,13 +54,16 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,6 +71,8 @@ import fr.tzimmer.indexnotes.R
 import fr.tzimmer.indexnotes.domain.checklistItems
 import fr.tzimmer.indexnotes.domain.fileNameFor
 import fr.tzimmer.indexnotes.domain.toMarkdown
+import fr.tzimmer.indexnotes.domain.toggleBullet
+import fr.tzimmer.indexnotes.domain.wordCount
 import fr.tzimmer.indexnotes.ui.common.ConfirmDialog
 import fr.tzimmer.indexnotes.ui.common.FolderPickerDialog
 import fr.tzimmer.indexnotes.ui.common.TextInputDialog
@@ -95,6 +103,17 @@ fun EditorScreen(
   val tree by viewModel.tree.collectAsStateWithLifecycle()
   val locked by viewModel.locked.collectAsStateWithLifecycle()
   val pinned by viewModel.pinned.collectAsStateWithLifecycle()
+  val canUndo by viewModel.canUndo.collectAsStateWithLifecycle()
+  val canRedo by viewModel.canRedo.collectAsStateWithLifecycle()
+
+  // le texte avec la position du curseur (pour la puce) ; suit le texte de la note quand il
+  // change ailleurs (annuler, rétablir, case cochée, synchronisation)
+  var bodyValue by remember { mutableStateOf(TextFieldValue(body)) }
+  LaunchedEffect(body) {
+    if (body != bodyValue.text) {
+      bodyValue = TextFieldValue(body, TextRange(bodyValue.selection.start.coerceAtMost(body.length)))
+    }
+  }
   val unlocked by viewModel.unlocked.collectAsStateWithLifecycle()
   // verrouillée et pas encore ouverte : rien du texte n'est affiché
   val hidden = locked && unlocked.not()
@@ -289,7 +308,45 @@ fun EditorScreen(
           Icon(Icons.Filled.AddTask, contentDescription = null)
           Text(stringResource(R.string.action_add_checkbox), modifier = Modifier.padding(start = 8.dp))
         }
+        // la puce va sur la ligne du curseur dans le texte (et en repart au second appui)
+        OutlinedButton(
+          enabled = loaded,
+          onClick = {
+            val edit = toggleBullet(bodyValue.text, bodyValue.selection.start)
+            val added = edit.text.length > bodyValue.text.length
+            bodyValue = TextFieldValue(edit.text, TextRange(edit.cursor))
+            viewModel.setBodyAsStep(edit.text)
+            announce(resources.getString(if (added) R.string.bullet_added else R.string.bullet_removed))
+          },
+        ) {
+          Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = null)
+          Text(stringResource(R.string.action_bullet), modifier = Modifier.padding(start = 8.dp))
+        }
+        IconButton(
+          enabled = canUndo,
+          onClick = { if (viewModel.undo()) announce(resources.getString(R.string.undone)) },
+        ) {
+          Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.action_undo))
+        }
+        IconButton(
+          enabled = canRedo,
+          onClick = { if (viewModel.redo()) announce(resources.getString(R.string.redone)) },
+        ) {
+          Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.action_redo))
+        }
       }
+
+      // le compteur : lu à la demande, sans annonce à chaque frappe
+      Text(
+        stringResource(
+          R.string.word_count,
+          pluralStringResource(R.plurals.words, wordCount(body), wordCount(body)),
+          pluralStringResource(R.plurals.characters, body.length, body.length),
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+      )
 
       if (items.isNotEmpty()) {
         Text(
@@ -315,8 +372,11 @@ fun EditorScreen(
       }
 
       OutlinedTextField(
-        value = body,
-        onValueChange = viewModel::setBody,
+        value = bodyValue,
+        onValueChange = { value ->
+          bodyValue = value
+          viewModel.setBody(value.text)
+        },
         enabled = loaded,
         label = { Text(stringResource(R.string.editor_body_label)) },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
