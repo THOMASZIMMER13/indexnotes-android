@@ -1,0 +1,171 @@
+package fr.tzimmer.indexnotes.data.sync
+
+import com.squareup.moshi.Moshi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+
+/** Une réponse d'erreur de Google Drive (401 : jeton expiré, 403 : accès refusé, 404…). */
+class DriveException(
+  val code: Int,
+  message: String,
+) : IOException("Google Drive $code: $message")
+
+/**
+ * L'API Google Drive v3, en REST, avec l'autorisation `drive.file` : l'app ne voit que les
+ * fichiers qu'elle a créés, rangés dans un dossier « IndexNotes » de Drive. Chaque élément
+ * est un fichier JSON, identifié par ses propriétés d'app (type, identifiant, date).
+ */
+class DriveApi(
+  private val client: OkHttpClient,
+  moshi: Moshi,
+  private val baseUrl: String = "https://www.googleapis.com",
+) {
+  private val listAdapter = moshi.adapter(DriveFileList::class.java)
+  private val fileAdapter = moshi.adapter(DriveFile::class.java)
+
+  /** Le dossier « IndexNotes » à la racine du Drive, créé s'il n'existe pas encore. */
+  suspend fun findOrCreateRootFolder(token: String): String {
+    val query = "name = '$ROOT_NAME' and mimeType = '$FOLDER_MIME' and 'root' in parents and trashed = false"
+    val found = listAdapter.fromJson(get(token, url("drive/v3/files").addQueryParameter("q", query).fields("files(id)")))
+    found?.files?.firstOrNull()?.let { return it.id }
+
+    val metadata = """{"name":"$ROOT_NAME","mimeType":"$FOLDER_MIME"}"""
+    val body = metadata.toRequestBody(JSON)
+    val created = execute(token, Request.Builder().url(url("drive/v3/files").fields("id").build()).post(body))
+    return requireNotNull(fileAdapter.fromJson(created)).id
+  }
+
+  /** Tous les fichiers d'IndexNotes dans le dossier [parentId], page après page. */
+  suspend fun listFiles(
+    token: String,
+    parentId: String,
+  ): List<DriveFile> {
+    val result = mutableListOf<DriveFile>()
+    var pageToken: String? = null
+    do {
+      val url =
+        url("drive/v3/files")
+          .addQueryParameter("q", "'$parentId' in parents and trashed = false")
+          .addQueryParameter("pageSize", "1000")
+          .fields("nextPageToken,files(id,appProperties)")
+      pageToken?.let { url.addQueryParameter("pageToken", it) }
+      val page = requireNotNull(listAdapter.fromJson(get(token, url)))
+      result += page.files.filter { it.appProperties?.get(PROP_APP) == APP_MARK }
+      pageToken = page.nextPageToken
+    } while (pageToken != null)
+    return result
+  }
+
+  /** Le contenu JSON d'un fichier. */
+  suspend fun download(
+    token: String,
+    fileId: String,
+  ): String = get(token, url("drive/v3/files/$fileId").addQueryParameter("alt", "media"))
+
+  /** Un nouveau fichier [name] dans [parentId] ; son identifiant. */
+  suspend fun create(
+    token: String,
+    parentId: String,
+    name: String,
+    properties: Map<String, String>,
+    json: String,
+  ): String {
+    val metadata = metadataJson(name = name, parentId = parentId, properties = properties)
+    val request =
+      Request
+        .Builder()
+        .url(url("upload/drive/v3/files").addQueryParameter("uploadType", "multipart").fields("id").build())
+        .post(multipart(metadata, json))
+    return requireNotNull(fileAdapter.fromJson(execute(token, request))).id
+  }
+
+  /** Remplace le contenu et les propriétés du fichier [fileId]. */
+  suspend fun update(
+    token: String,
+    fileId: String,
+    properties: Map<String, String>,
+    json: String,
+  ) {
+    val metadata = metadataJson(name = null, parentId = null, properties = properties)
+    val request =
+      Request
+        .Builder()
+        .url(url("upload/drive/v3/files/$fileId").addQueryParameter("uploadType", "multipart").fields("id").build())
+        .patch(multipart(metadata, json))
+    execute(token, request)
+  }
+
+  private fun url(path: String): HttpUrl.Builder = "$baseUrl/$path".toHttpUrl().newBuilder()
+
+  private fun HttpUrl.Builder.fields(value: String) = addQueryParameter("fields", value)
+
+  private suspend fun get(
+    token: String,
+    url: HttpUrl.Builder,
+  ): String = execute(token, Request.Builder().url(url.build()).get())
+
+  private suspend fun execute(
+    token: String,
+    builder: Request.Builder,
+  ): String =
+    withContext(Dispatchers.IO) {
+      client.newCall(builder.header("Authorization", "Bearer $token").build()).execute().use { response ->
+        val text = response.body.string()
+        if (response.isSuccessful.not()) throw DriveException(response.code, text.take(200))
+        text
+      }
+    }
+
+  private fun multipart(
+    metadata: String,
+    json: String,
+  ): RequestBody =
+    MultipartBody
+      .Builder()
+      .setType(RELATED)
+      .addPart(metadata.toRequestBody(JSON))
+      .addPart(json.toRequestBody(JSON))
+      .build()
+
+  private fun metadataJson(
+    name: String?,
+    parentId: String?,
+    properties: Map<String, String>,
+  ): String {
+    val props = properties.entries.joinToString(",") { (key, value) -> "\"${escape(key)}\":\"${escape(value)}\"" }
+    val parts =
+      listOfNotNull(
+        name?.let { "\"name\":\"${escape(it)}\"" },
+        parentId?.let { "\"parents\":[\"${escape(it)}\"]" },
+        "\"mimeType\":\"application/json\"",
+        "\"appProperties\":{$props}",
+      )
+    return parts.joinToString(",", prefix = "{", postfix = "}")
+  }
+
+  private fun escape(value: String) = value.replace("\\", "\\\\").replace("\"", "\\\"")
+
+  companion object {
+    const val ROOT_NAME = "IndexNotes"
+    const val FOLDER_MIME = "application/vnd.google-apps.folder"
+
+    // les propriétés d'app de chaque fichier
+    const val PROP_APP = "indexnotes"
+    const val APP_MARK = "1"
+    const val PROP_KIND = "kind"
+    const val PROP_ID = "entityId"
+    const val PROP_UPDATED = "updatedAt"
+
+    private val JSON = "application/json; charset=UTF-8".toMediaType()
+    private val RELATED = "multipart/related".toMediaType()
+  }
+}

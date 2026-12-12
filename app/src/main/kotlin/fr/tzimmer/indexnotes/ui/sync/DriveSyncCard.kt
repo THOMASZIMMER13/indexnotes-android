@@ -1,0 +1,131 @@
+package fr.tzimmer.indexnotes.ui.sync
+
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dagger.hilt.android.lifecycle.HiltViewModel
+import fr.tzimmer.indexnotes.R
+import fr.tzimmer.indexnotes.data.sync.DriveSyncManager
+import fr.tzimmer.indexnotes.data.sync.SyncState
+import fr.tzimmer.indexnotes.ui.common.relativeDate
+import javax.inject.Inject
+
+@HiltViewModel
+class SyncViewModel
+  @Inject
+  constructor(
+    private val manager: DriveSyncManager,
+  ) : ViewModel() {
+    val state = manager.state
+
+    fun connect() = manager.connect()
+
+    fun syncNow() = manager.syncNow()
+
+    fun disconnect() = manager.disconnect()
+
+    fun onConsentResult(data: Intent?) = manager.onConsentResult(data)
+  }
+
+/** Le texte de l'état, affiché et lu (« Synchronisé il y a 2 minutes », « Hors ligne… »). */
+@Composable
+fun syncStateText(state: SyncState): String =
+  when (state) {
+    SyncState.NotConnected -> {
+      stringResource(R.string.sync_not_connected)
+    }
+
+    is SyncState.NeedsConsent -> {
+      stringResource(R.string.sync_needs_consent)
+    }
+
+    SyncState.Syncing -> {
+      stringResource(R.string.sync_in_progress)
+    }
+
+    is SyncState.Synced -> {
+      if (state.at > 0) stringResource(R.string.sync_done, relativeDate(state.at)) else stringResource(R.string.sync_connected)
+    }
+
+    is SyncState.Offline -> {
+      stringResource(R.string.sync_offline)
+    }
+
+    is SyncState.Error -> {
+      stringResource(R.string.sync_error, state.message)
+    }
+  }
+
+/**
+ * La carte « Google Drive » de l'écran principal : l'état (région annoncée par TalkBack quand il
+ * change) et les boutons utiles à cet état. Le consentement de Google s'ouvre au premier accès.
+ */
+@Composable
+fun DriveSyncCard(viewModel: SyncViewModel = hiltViewModel()) {
+  val state by viewModel.state.collectAsStateWithLifecycle()
+  val consent =
+    rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+      viewModel.onConsentResult(result.data)
+    }
+
+  Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Text(
+      text = syncStateText(state),
+      style = MaterialTheme.typography.bodyLarge,
+      modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+    Text(
+      text = stringResource(R.string.sync_where),
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.padding(top = 4.dp),
+    )
+
+    FlowRow(
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      modifier = Modifier.padding(top = 8.dp),
+    ) {
+      when (val current = state) {
+        SyncState.NotConnected -> {
+          Button(onClick = viewModel::connect) { Text(stringResource(R.string.sync_connect)) }
+        }
+
+        is SyncState.NeedsConsent -> {
+          Button(onClick = { consent.launch(IntentSenderRequest.Builder(current.intent.intentSender).build()) }) {
+            Text(stringResource(R.string.sync_grant))
+          }
+        }
+
+        SyncState.Syncing -> {
+          Unit
+        }
+
+        else -> {
+          Button(onClick = viewModel::syncNow) { Text(stringResource(R.string.sync_now)) }
+          OutlinedButton(onClick = viewModel::disconnect) { Text(stringResource(R.string.sync_disconnect)) }
+        }
+      }
+    }
+  }
+}

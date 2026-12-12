@@ -1,0 +1,55 @@
+package fr.tzimmer.indexnotes.data.sync
+
+import com.squareup.moshi.JsonClass
+import fr.tzimmer.indexnotes.data.local.FolderEntity
+import fr.tzimmer.indexnotes.data.local.NoteEntity
+
+/**
+ * Le contenu d'un fichier « folder-<id>.json » sur Google Drive : le dossier entier, y compris
+ * sa suppression ([deletedAt]), pour qu'elle se propage aux autres appareils.
+ */
+@JsonClass(generateAdapter = true)
+data class FolderPayload(
+  val id: String,
+  val parentId: String?,
+  val name: String,
+  val createdAt: Long,
+  val updatedAt: Long,
+  val position: Int = 0,
+  val deletedAt: Long? = null,
+)
+
+/** Le contenu d'un fichier « note-<id>.json » sur Google Drive. */
+@JsonClass(generateAdapter = true)
+data class NotePayload(
+  val id: String,
+  val folderId: String?,
+  val title: String,
+  val body: String,
+  val createdAt: Long,
+  val updatedAt: Long,
+  val pinned: Boolean = false,
+  val deletedAt: Long? = null,
+)
+
+/** Un fichier de Drive, tel que la liste le décrit (ses propriétés d'app identifient l'élément). */
+@JsonClass(generateAdapter = true)
+data class DriveFile(
+  val id: String,
+  val appProperties: Map<String, String>? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class DriveFileList(
+  val files: List<DriveFile> = emptyList(),
+  val nextPageToken: String? = null,
+)
+
+fun FolderEntity.toPayload() = FolderPayload(id, parentId, name, createdAt, updatedAt, position, deletedAt)
+
+/** Reçu de Drive : à jour, donc plus « à synchroniser ». */
+fun FolderPayload.toEntity() = FolderEntity(id, parentId, name, createdAt, updatedAt, position, deletedAt, dirty = false)
+
+fun NoteEntity.toPayload() = NotePayload(id, folderId, title, body, createdAt, updatedAt, pinned, deletedAt)
+
+fun NotePayload.toEntity() = NoteEntity(id, folderId, title, body, createdAt, updatedAt, pinned, deletedAt, dirty = false)

@@ -94,7 +94,14 @@ dependencies {
   implementation(libs.androidx.room.ktx)
   ksp(libs.androidx.room.compiler)
 
+  // synchronisation Google Drive : autorisation (drive.file), API REST, JSON
+  implementation(libs.play.services.auth)
+  implementation(libs.okhttp)
+  implementation(libs.moshi)
+  ksp(libs.moshi.kotlin.codegen)
+
   testImplementation(libs.junit.jupiter)
+  testImplementation(libs.mockwebserver)
   testRuntimeOnly(libs.junit.platform.launcher)
   testImplementation(libs.mockk)
   testImplementation(libs.kotlinx.coroutines.test)

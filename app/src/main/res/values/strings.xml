@@ -16,7 +16,20 @@
     </plurals>
     <string name="section_folders">Dossiers</string>
     <string name="section_shared">Dossiers partagés</string>
-    <string name="shared_empty">Aucun dossier partagé. La synchronisation avec Google Drive arrive dans une prochaine version.</string>
+
+    <!-- Synchronisation Google Drive -->
+    <string name="sync_not_connected">Google Drive : non connecté. Vos notes restent sur ce téléphone.</string>
+    <string name="sync_needs_consent">Google Drive : autorisation nécessaire</string>
+    <string name="sync_in_progress">Google Drive : synchronisation en cours…</string>
+    <string name="sync_connected">Google Drive : connecté</string>
+    <string name="sync_done">Google Drive : synchronisé %1$s</string>
+    <string name="sync_offline">Google Drive : hors ligne. Les modifications seront envoyées au retour du réseau.</string>
+    <string name="sync_error">Google Drive : erreur de synchronisation (%1$s)</string>
+    <string name="sync_where">Tous vos dossiers et notes, dans le dossier « IndexNotes » de votre Google Drive.</string>
+    <string name="sync_connect">Se connecter à Google Drive</string>
+    <string name="sync_grant">Autoriser l\'accès à Google Drive</string>
+    <string name="sync_now">Synchroniser maintenant</string>
+    <string name="sync_disconnect">Se déconnecter</string>
     <string name="folders_empty">Aucun dossier. Créez-en un avec « Nouveau dossier ».</string>
     <string name="folder_a11y">%1$s, %2$s</string>
     <string name="subfolder_a11y">%1$s, sous-dossier de niveau %2$d, %3$s</string>

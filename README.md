@@ -2,7 +2,7 @@
 
 [![Build IndexNotes](https://github.com/THOMASZIMMER13/indexnotes-android/actions/workflows/build.yml/badge.svg)](https://github.com/THOMASZIMMER13/indexnotes-android/actions/workflows/build.yml)
 
-IndexNotes est une application Android de prise de notes organisées en **dossiers et sous-dossiers**, sur le modèle de l'app Notes d'iOS, pensée pour être utilisée **entièrement au lecteur d'écran** (TalkBack et autres), et bientôt synchronisée avec Google Drive.
+IndexNotes est une application Android de prise de notes organisées en **dossiers et sous-dossiers**, sur le modèle de l'app Notes d'iOS, pensée pour être utilisée **entièrement au lecteur d'écran** (TalkBack et autres), et synchronisée avec Google Drive.
 
 > Projet en cours de développement.
 
@@ -15,6 +15,7 @@ IndexNotes est une application Android de prise de notes organisées en **dossie
 - **Recherche** en direct dans les titres et le texte, sans tenir compte des accents ni des majuscules.
 - **Éditeur** avec enregistrement automatique ; déplacer ou supprimer une note avec confirmation.
 - **Hors ligne** : tout est enregistré sur le téléphone.
+- **Synchronisation Google Drive** : connexion avec le compte Google (accès limité aux seuls fichiers d'IndexNotes), un dossier « IndexNotes » dans votre Drive avec un fichier JSON par note et par dossier. Synchronisation à l'ouverture, quelques secondes après chaque modification, au retour du réseau et à la demande ; en cas de conflit, la modification la plus récente l'emporte. États affichés et lus par TalkBack : non connecté, en cours, synchronisé, hors ligne, erreur.
 
 ### Accessibilité
 - Chaque élément est lu avec un libellé clair en français : « Travail, 3 notes », « Projets, sous-dossier de niveau 2, 2 notes », « Courses, modifiée il y a 5 minutes, début du texte ».
@@ -23,7 +24,6 @@ IndexNotes est une application Android de prise de notes organisées en **dossie
 - Cibles tactiles d'au moins 48 dp, couleurs à fort contraste, thème clair et sombre.
 
 ### À venir
-- **Synchronisation Google Drive** : connexion avec le compte Google, un dossier dédié dans votre Drive, synchronisation automatique et manuelle, états affichés et annoncés.
 - Notes épinglées dans les menus, « Supprimées récemment » (30 jours), listes à cocher, dictée vocale, export et partage, verrouillage par empreinte, mise à jour depuis l'app, journal lisible.
 
 ## Architecture

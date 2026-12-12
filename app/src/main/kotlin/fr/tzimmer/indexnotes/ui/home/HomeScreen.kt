@@ -59,6 +59,7 @@ import fr.tzimmer.indexnotes.ui.common.NoteRow
 import fr.tzimmer.indexnotes.ui.common.SectionHeader
 import fr.tzimmer.indexnotes.ui.common.TextInputDialog
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
+import fr.tzimmer.indexnotes.ui.sync.DriveSyncCard
 
 /** Ce que l'écran demande à l'utilisateur : nom d'un dossier, confirmation, destination. */
 private sealed interface HomeDialog {
@@ -190,13 +191,8 @@ fun HomeScreen(
       }
 
       item(key = "section_shared") { SectionHeader(stringResource(R.string.section_shared)) }
-      item(key = "shared_empty") {
-        Text(
-          stringResource(R.string.shared_empty),
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(16.dp),
-        )
-      }
+      // v1 : tous les dossiers sont synchronisés avec Google Drive ; le partage entre personnes viendra ensuite
+      item(key = "drive_sync") { DriveSyncCard() }
     }
   }
 

@@ -20,6 +20,17 @@ interface FolderDao {
   @Upsert
   suspend fun upsert(folder: FolderEntity)
 
+  /** Tous les dossiers, y compris supprimés (la suppression se synchronise aussi). */
+  @Query("SELECT * FROM folders")
+  suspend fun getAll(): List<FolderEntity>
+
+  /** Envoyé à Google Drive : n'est plus « à synchroniser », sauf s'il a changé entre-temps. */
+  @Query("UPDATE folders SET dirty = 0 WHERE id = :id AND updatedAt = :updatedAt")
+  suspend fun markClean(
+    id: String,
+    updatedAt: Long,
+  )
+
   @Query("UPDATE folders SET deletedAt = :at, updatedAt = :at, dirty = 1 WHERE id IN (:ids)")
   suspend fun moveToTrash(
     ids: List<String>,
@@ -41,6 +52,21 @@ interface NoteDao {
 
   @Upsert
   suspend fun upsert(note: NoteEntity)
+
+  /** Toutes les notes, y compris supprimées (la suppression se synchronise aussi). */
+  @Query("SELECT * FROM notes")
+  suspend fun getAll(): List<NoteEntity>
+
+  /** Envoyée à Google Drive : n'est plus « à synchroniser », sauf si elle a changé entre-temps. */
+  @Query("UPDATE notes SET dirty = 0 WHERE id = :id AND updatedAt = :updatedAt")
+  suspend fun markClean(
+    id: String,
+    updatedAt: Long,
+  )
+
+  /** Le nombre d'éléments à synchroniser change : sert de déclencheur (anti-rebond). */
+  @Query("SELECT (SELECT COUNT(*) FROM notes WHERE dirty = 1) + (SELECT COUNT(*) FROM folders WHERE dirty = 1)")
+  fun observeDirtyCount(): kotlinx.coroutines.flow.Flow<Int>
 
   @Query("UPDATE notes SET deletedAt = :at, updatedAt = :at, dirty = 1 WHERE id = :id")
   suspend fun moveToTrash(
