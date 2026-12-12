@@ -210,6 +210,12 @@ class DriveSyncManager
           RemoteRecord(id, kind, file.id, updatedAt)
         }
 
+      // effacés pour de bon sur le téléphone : leur fichier part de Drive, sinon ils reviendraient
+      val pending = prefs.pendingRemoteDeletes
+      val (purged, kept) = remote.partition { "${nameOf(it.kind)}:${it.id}" in pending }
+      purged.forEach { api.delete(token, it.fileId) }
+      prefs.pendingRemoteDeletes = prefs.pendingRemoteDeletes - pending
+
       val folders = folderDao.getAll().associateBy { it.id }
       val notes = noteDao.getAll().associateBy { it.id }
       val local =
@@ -218,7 +224,7 @@ class DriveSyncManager
             LocalRecord(it.id, SyncKind.NOTE, it.updatedAt, it.dirty, empty = it.title.isBlank() && it.body.isBlank())
           }
 
-      for (action in planSync(local, remote)) {
+      for (action in planSync(local, kept)) {
         when (action) {
           is SyncAction.Upload -> upload(token, root, action, folders, notes)
           is SyncAction.Download -> download(token, action)

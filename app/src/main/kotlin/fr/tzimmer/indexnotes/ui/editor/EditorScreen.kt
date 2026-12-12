@@ -1,20 +1,38 @@
 package fr.tzimmer.indexnotes.ui.editor
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -24,12 +42,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -39,13 +61,21 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.tzimmer.indexnotes.R
+import fr.tzimmer.indexnotes.domain.checklistItems
+import fr.tzimmer.indexnotes.domain.fileNameFor
+import fr.tzimmer.indexnotes.domain.toMarkdown
 import fr.tzimmer.indexnotes.ui.common.ConfirmDialog
 import fr.tzimmer.indexnotes.ui.common.FolderPickerDialog
+import fr.tzimmer.indexnotes.ui.common.TextInputDialog
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * L'éditeur : « Retour », « Déplacer » et « Supprimer » en haut ; le dossier de la note et
- * l'état d'enregistrement ; le titre puis le texte. Une nouvelle note met le focus sur le titre.
+ * L'éditeur : « Retour », « Déplacer », « Supprimer » et « Plus d'options » (partager, exporter)
+ * en haut ; le dossier et l'état d'enregistrement ; le titre ; « Dicter » et « Ajouter une case
+ * à cocher » ; les cases à cocher de la note ; le texte. Une nouvelle note met le focus sur le titre.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,12 +92,46 @@ fun EditorScreen(
   val tree by viewModel.tree.collectAsStateWithLifecycle()
   val announce = rememberAnnouncer()
   val resources = LocalResources.current
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   var moving by remember { mutableStateOf(false) }
   var deleting by remember { mutableStateOf(false) }
+  var addingItem by remember { mutableStateOf(false) }
+  var menu by remember { mutableStateOf(false) }
   val titleFocus = remember { FocusRequester() }
 
+  val untitled = stringResource(R.string.untitled_note)
   val folderName = tree.firstOrNull { it.folder.id == folderId }?.folder?.name ?: stringResource(R.string.no_folder)
-  val screenTitle = title.ifBlank { stringResource(R.string.untitled_note) }
+  val screenTitle = title.ifBlank { untitled }
+  val items = checklistItems(body)
+
+  // la dictée : la reconnaissance vocale d'Android, en français ; le texte s'ajoute à la fin
+  val dictation =
+    rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+      result.data
+        ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+        ?.firstOrNull()
+        ?.let { text ->
+          viewModel.appendDictation(text)
+          announce(resources.getString(R.string.dictation_added))
+        }
+    }
+
+  // l'export : un fichier .md choisi par l'utilisateur (téléphone, Drive…)
+  val export =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+      if (uri == null) return@rememberLauncherForActivityResult
+      val markdown = toMarkdown(viewModel.current(), untitled)
+      scope.launch {
+        val written =
+          withContext(Dispatchers.IO) {
+            runCatching {
+              context.contentResolver.openOutputStream(uri)?.use { it.write(markdown.toByteArray()) } != null
+            }.getOrDefault(false)
+          }
+        announce(resources.getString(if (written) R.string.export_done else R.string.export_failed))
+      }
+    }
 
   Scaffold(
     modifier = Modifier.semantics { paneTitle = screenTitle },
@@ -86,6 +150,32 @@ fun EditorScreen(
           IconButton(onClick = { deleting = true }) {
             Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.action_delete))
           }
+          IconButton(onClick = { menu = true }) {
+            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_options))
+          }
+          DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+              text = { Text(stringResource(R.string.action_share)) },
+              onClick = {
+                menu = false
+                val note = viewModel.current()
+                val send =
+                  Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, screenTitle)
+                    putExtra(Intent.EXTRA_TEXT, toMarkdown(note, untitled))
+                  }
+                context.startActivity(Intent.createChooser(send, resources.getString(R.string.action_share)))
+              },
+            )
+            DropdownMenuItem(
+              text = { Text(stringResource(R.string.action_export)) },
+              onClick = {
+                menu = false
+                export.launch(fileNameFor(viewModel.current(), untitled))
+              },
+            )
+          }
         },
       )
     },
@@ -96,6 +186,7 @@ fun EditorScreen(
           .fillMaxSize()
           .padding(padding)
           .imePadding()
+          .verticalScroll(rememberScrollState())
           .padding(horizontal = 16.dp),
     ) {
       Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -123,6 +214,55 @@ fun EditorScreen(
         modifier = Modifier.fillMaxWidth().focusRequester(titleFocus),
       )
 
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+        OutlinedButton(
+          enabled = loaded,
+          onClick = {
+            val intent =
+              Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, resources.getString(R.string.dictation_prompt))
+              }
+            try {
+              dictation.launch(intent)
+            } catch (_: ActivityNotFoundException) {
+              announce(resources.getString(R.string.dictation_unavailable))
+            }
+          },
+        ) {
+          Icon(Icons.Filled.Mic, contentDescription = null)
+          Text(stringResource(R.string.action_dictate), modifier = Modifier.padding(start = 8.dp))
+        }
+        OutlinedButton(enabled = loaded, onClick = { addingItem = true }) {
+          Icon(Icons.Filled.AddTask, contentDescription = null)
+          Text(stringResource(R.string.action_add_checkbox), modifier = Modifier.padding(start = 8.dp))
+        }
+      }
+
+      if (items.isNotEmpty()) {
+        Text(
+          stringResource(R.string.checklist_header, items.count { it.checked }, items.size),
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
+        )
+        items.forEach { item ->
+          // une case : lue « Pain, case à cocher, non cochée » ; double-tap pour la cocher
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(value = item.checked, role = Role.Checkbox, onValueChange = { viewModel.toggleChecklist(item.line) }),
+          ) {
+            Checkbox(checked = item.checked, onCheckedChange = null)
+            Text(item.text.ifBlank { stringResource(R.string.checklist_empty_item) }, modifier = Modifier.padding(start = 12.dp))
+          }
+        }
+      }
+
       OutlinedTextField(
         value = body,
         onValueChange = viewModel::setBody,
@@ -132,7 +272,7 @@ fun EditorScreen(
         modifier =
           Modifier
             .fillMaxWidth()
-            .weight(1f)
+            .heightIn(min = 240.dp)
             .padding(top = 12.dp, bottom = 12.dp),
       )
     }
@@ -141,6 +281,21 @@ fun EditorScreen(
   // une note toute neuve : le clavier s'ouvre sur le titre
   LaunchedEffect(loaded, isNew) {
     if (loaded && isNew) titleFocus.requestFocus()
+  }
+
+  if (addingItem) {
+    TextInputDialog(
+      title = stringResource(R.string.action_add_checkbox),
+      label = stringResource(R.string.checklist_item_label),
+      initial = "",
+      confirmLabel = stringResource(R.string.action_ok),
+      onConfirm = { text ->
+        viewModel.addChecklist(text)
+        announce(resources.getString(R.string.checklist_added, text.trim()))
+        addingItem = false
+      },
+      onDismiss = { addingItem = false },
+    )
   }
 
   if (moving) {

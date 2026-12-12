@@ -17,6 +17,26 @@
     <string name="section_folders">Dossiers</string>
     <string name="section_shared">Dossiers partagés</string>
 
+    <!-- Supprimées récemment -->
+    <string name="trash_title">Supprimées récemment</string>
+    <plurals name="trash_count">
+        <item quantity="one">%d élément</item>
+        <item quantity="many">%d éléments</item>
+        <item quantity="other">%d éléments</item>
+    </plurals>
+    <string name="trash_info">Les dossiers et notes supprimés restent ici 30 jours, puis sont effacés définitivement.</string>
+    <string name="trash_nothing">Rien de supprimé récemment.</string>
+    <string name="trash_notes">Notes</string>
+    <string name="trash_item_a11y">%1$s, supprimé %2$s, effacé définitivement dans %3$d jours</string>
+    <string name="trash_restore">Restaurer</string>
+    <string name="trash_purge">Supprimer définitivement</string>
+    <string name="trash_empty_all">Tout supprimer</string>
+    <string name="trash_empty_all_title">Tout supprimer définitivement ?</string>
+    <string name="trash_purge_title">Supprimer définitivement ?</string>
+    <string name="trash_purge_text">Ce sera effacé de ce téléphone et de Google Drive, sans retour possible.</string>
+    <string name="trash_restored">« %1$s » restauré</string>
+    <string name="trash_purged">Supprimé définitivement</string>
+
     <!-- Synchronisation Google Drive -->
     <string name="sync_not_connected">Google Drive : non connecté. Vos notes restent sur ce téléphone.</string>
     <string name="sync_needs_consent">Google Drive : autorisation nécessaire</string>
@@ -93,4 +113,24 @@
     <string name="note_moved">Note déplacée dans « %1$s »</string>
     <string name="delete_note_title">Supprimer la note ?</string>
     <string name="delete_note_text">Elle ira dans « Supprimées récemment ».</string>
+    <string name="more_options">Plus d\'options</string>
+
+    <!-- Cases à cocher -->
+    <string name="action_add_checkbox">Ajouter une case à cocher</string>
+    <string name="checklist_item_label">Texte de la case</string>
+    <string name="checklist_header">Cases à cocher : %1$d sur %2$d cochées</string>
+    <string name="checklist_empty_item">(case sans texte)</string>
+    <string name="checklist_added">Case « %1$s » ajoutée</string>
+
+    <!-- Dictée -->
+    <string name="action_dictate">Dicter</string>
+    <string name="dictation_prompt">Dictez votre texte</string>
+    <string name="dictation_added">Texte dicté ajouté à la note</string>
+    <string name="dictation_unavailable">La dictée vocale n\'est pas disponible sur ce téléphone</string>
+
+    <!-- Partage et export -->
+    <string name="action_share">Partager</string>
+    <string name="action_export">Exporter en Markdown</string>
+    <string name="export_done">Note exportée</string>
+    <string name="export_failed">L\'export a échoué</string>
 </resources>

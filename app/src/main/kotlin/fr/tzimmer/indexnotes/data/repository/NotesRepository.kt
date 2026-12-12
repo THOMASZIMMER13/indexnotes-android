@@ -4,9 +4,11 @@ import fr.tzimmer.indexnotes.data.local.FolderDao
 import fr.tzimmer.indexnotes.data.local.FolderEntity
 import fr.tzimmer.indexnotes.data.local.NoteDao
 import fr.tzimmer.indexnotes.data.local.NoteEntity
+import fr.tzimmer.indexnotes.data.sync.SyncPreferences
 import fr.tzimmer.indexnotes.domain.Folder
 import fr.tzimmer.indexnotes.domain.Note
 import fr.tzimmer.indexnotes.domain.folderWithDescendants
+import fr.tzimmer.indexnotes.domain.isTrashExpired
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,6 +30,7 @@ class NotesRepository
   constructor(
     private val folderDao: FolderDao,
     private val noteDao: NoteDao,
+    private val syncPreferences: SyncPreferences,
   ) {
     // une horloge que les tests peuvent fixer
     internal var clock: () -> Long = System::currentTimeMillis
@@ -121,6 +124,71 @@ class NotesRepository
       if (note.title.isBlank() && note.body.isBlank()) noteDao.delete(id)
     }
 
+    /** « Supprimés récemment » : les dossiers, puis les notes, les plus récents d'abord. */
+    val trashedFolders: Flow<List<Folder>> = folderDao.observeTrashed().map { list -> list.map { it.toFolder() } }
+
+    val trashedNotes: Flow<List<Note>> = noteDao.observeTrashed().map { list -> list.map { it.toNote() } }
+
+    /** Remet la note en place : dans son dossier s'il existe encore, sinon sans dossier. */
+    suspend fun restoreNote(id: String) {
+      val note = noteDao.get(id) ?: return
+      val folderAlive = note.folderId?.let { folderDao.get(it)?.deletedAt == null } ?: false
+      noteDao.upsert(
+        note.copy(deletedAt = null, folderId = note.folderId.takeIf { folderAlive }, updatedAt = clock(), dirty = true),
+      )
+    }
+
+    /**
+     * Remet le dossier en place, avec les sous-dossiers et les notes supprimés en même temps que
+     * lui ; à la racine si son dossier parent est encore supprimé.
+     */
+    suspend fun restoreFolder(id: String) {
+      val folder = folderDao.get(id) ?: return
+      val deletedAt = folder.deletedAt ?: return
+      val now = clock()
+      val all = folderDao.getAll()
+      val parentAlive = folder.parentId?.let { parent -> all.firstOrNull { it.id == parent }?.deletedAt == null } ?: false
+      val subtree = folderWithDescendants(id, all.map { it.toFolder() })
+
+      all.filter { it.id in subtree && it.deletedAt == deletedAt }.forEach { entity ->
+        val parentId = if (entity.id == id) entity.parentId.takeIf { parentAlive } else entity.parentId
+        folderDao.upsert(entity.copy(deletedAt = null, parentId = parentId, updatedAt = now, dirty = true))
+      }
+      noteDao.getAll().filter { it.folderId in subtree && it.deletedAt == deletedAt }.forEach { note ->
+        noteDao.upsert(note.copy(deletedAt = null, updatedAt = now, dirty = true))
+      }
+    }
+
+    /** Efface la note pour de bon (et son fichier sur Drive à la prochaine synchronisation). */
+    suspend fun purgeNote(id: String) {
+      noteDao.delete(id)
+      syncPreferences.addPendingRemoteDelete("note:$id")
+    }
+
+    /** Efface le dossier pour de bon, avec ses sous-dossiers et ses notes supprimés. */
+    suspend fun purgeFolder(id: String) {
+      val all = folderDao.getAll()
+      val subtree = folderWithDescendants(id, all.map { it.toFolder() })
+      noteDao.getAll().filter { it.folderId in subtree && it.deletedAt != null }.forEach { purgeNote(it.id) }
+      all.filter { it.id in subtree && it.deletedAt != null }.forEach { folder ->
+        folderDao.delete(folder.id)
+        syncPreferences.addPendingRemoteDelete("folder:${folder.id}")
+      }
+    }
+
+    /** Vide « Supprimés récemment ». */
+    suspend fun emptyTrash() {
+      noteDao.getAll().filter { it.deletedAt != null }.forEach { purgeNote(it.id) }
+      folderDao.getAll().filter { it.deletedAt != null }.forEach { purgeFolder(it.id) }
+    }
+
+    /** Efface ce qui est dans « Supprimés récemment » depuis plus de 30 jours (à l'ouverture). */
+    suspend fun purgeExpired() {
+      val now = clock()
+      noteDao.getAll().filter { note -> note.deletedAt?.let { isTrashExpired(it, now) } == true }.forEach { purgeNote(it.id) }
+      folderDao.getAll().filter { folder -> folder.deletedAt?.let { isTrashExpired(it, now) } == true }.forEach { purgeFolder(it.id) }
+    }
+
     // survit à l'écran : le dernier enregistrement d'une note se termine même éditeur fermé
     private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -137,7 +205,17 @@ class NotesRepository
     }
   }
 
-internal fun FolderEntity.toFolder() = Folder(id = id, parentId = parentId, name = name, createdAt = createdAt, updatedAt = updatedAt)
+internal fun FolderEntity.toFolder() =
+  Folder(id = id, parentId = parentId, name = name, createdAt = createdAt, updatedAt = updatedAt, deletedAt = deletedAt)
 
 internal fun NoteEntity.toNote() =
-  Note(id = id, folderId = folderId, title = title, body = body, createdAt = createdAt, updatedAt = updatedAt, pinned = pinned)
+  Note(
+    id = id,
+    folderId = folderId,
+    title = title,
+    body = body,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    pinned = pinned,
+    deletedAt = deletedAt,
+  )

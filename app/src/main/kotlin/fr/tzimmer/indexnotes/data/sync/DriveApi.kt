@@ -104,6 +104,18 @@ class DriveApi(
     execute(token, request)
   }
 
+  /** Efface le fichier [fileId] ; déjà absent, ce n'est pas une erreur. */
+  suspend fun delete(
+    token: String,
+    fileId: String,
+  ) {
+    try {
+      execute(token, Request.Builder().url(url("drive/v3/files/$fileId").build()).delete())
+    } catch (error: DriveException) {
+      if (error.code != HTTP_NOT_FOUND) throw error
+    }
+  }
+
   private fun url(path: String): HttpUrl.Builder = "$baseUrl/$path".toHttpUrl().newBuilder()
 
   private fun HttpUrl.Builder.fields(value: String) = addQueryParameter("fields", value)
@@ -164,6 +176,7 @@ class DriveApi(
     const val PROP_KIND = "kind"
     const val PROP_ID = "entityId"
     const val PROP_UPDATED = "updatedAt"
+    private const val HTTP_NOT_FOUND = 404
 
     private val JSON = "application/json; charset=UTF-8".toMediaType()
     private val RELATED = "multipart/related".toMediaType()

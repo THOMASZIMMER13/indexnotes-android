@@ -39,6 +39,11 @@ class HomeViewModel
       combine(repository.folders, repository.notes) { folders, notes -> folderTree(folders, notes) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
 
+    /** Ce qu'il y a dans « Supprimées récemment » (dossiers et notes). */
+    val trashCount: StateFlow<Int> =
+      combine(repository.trashedFolders, repository.trashedNotes) { folders, notes -> folders.size + notes.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), 0)
+
     val totalNotes: StateFlow<Int> =
       repository.notes.map { it.size }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), 0)
 

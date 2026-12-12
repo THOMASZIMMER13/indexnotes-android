@@ -6,7 +6,10 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.domain.FolderNode
+import fr.tzimmer.indexnotes.domain.Note
+import fr.tzimmer.indexnotes.domain.addChecklistItem
 import fr.tzimmer.indexnotes.domain.folderTree
+import fr.tzimmer.indexnotes.domain.toggleChecklistItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -97,6 +100,22 @@ class EditorViewModel
           _saved.value = true
         }
     }
+
+    /** Coche ou décoche la case de la ligne [line] du texte. */
+    fun toggleChecklist(line: Int) = setBody(toggleChecklistItem(_body.value, line))
+
+    /** Ajoute une case non cochée à la fin du texte. */
+    fun addChecklist(text: String) = setBody(addChecklistItem(_body.value, text))
+
+    /** Ajoute le texte dicté à la fin, sur une nouvelle ligne. */
+    fun appendDictation(text: String) {
+      val spoken = text.trim()
+      if (spoken.isEmpty()) return
+      setBody(if (_body.value.isBlank()) spoken else _body.value.trimEnd() + "\n" + spoken)
+    }
+
+    /** La note telle qu'elle est à l'écran, pour la partager ou l'exporter. */
+    fun current(): Note = Note(noteId, _folderId.value, _title.value, _body.value, createdAt = 0, updatedAt = 0)
 
     fun move(folderId: String?) {
       _folderId.value = folderId

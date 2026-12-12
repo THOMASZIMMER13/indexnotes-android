@@ -36,6 +36,13 @@ interface FolderDao {
     ids: List<String>,
     at: Long,
   )
+
+  /** « Supprimés récemment » : les plus récents d'abord. */
+  @Query("SELECT * FROM folders WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
+  fun observeTrashed(): Flow<List<FolderEntity>>
+
+  @Query("DELETE FROM folders WHERE id = :id")
+  suspend fun delete(id: String)
 }
 
 /** Accès aux notes. */
@@ -82,4 +89,8 @@ interface NoteDao {
 
   @Query("DELETE FROM notes WHERE id = :id")
   suspend fun delete(id: String)
+
+  /** « Supprimées récemment » : les plus récentes d'abord. */
+  @Query("SELECT * FROM notes WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
+  fun observeTrashed(): Flow<List<NoteEntity>>
 }

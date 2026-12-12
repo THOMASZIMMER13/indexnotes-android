@@ -7,6 +7,8 @@ data class Folder(
   val name: String,
   val createdAt: Long,
   val updatedAt: Long,
+  // dans « Supprimés récemment » depuis ce moment ; null : actif
+  val deletedAt: Long? = null,
 )
 
 /** Une note, telle que l'interface la manipule. */
@@ -18,6 +20,7 @@ data class Note(
   val createdAt: Long,
   val updatedAt: Long,
   val pinned: Boolean = false,
+  val deletedAt: Long? = null,
 )
 
 /**

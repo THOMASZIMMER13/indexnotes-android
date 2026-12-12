@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -90,8 +91,10 @@ private sealed interface HomeDialog {
 fun HomeScreen(
   onOpenFolder: (String?) -> Unit,
   onOpenNote: (String) -> Unit,
+  onOpenTrash: () -> Unit,
   viewModel: HomeViewModel = hiltViewModel(),
 ) {
+  val trashCount by viewModel.trashCount.collectAsStateWithLifecycle()
   val tree by viewModel.tree.collectAsStateWithLifecycle()
   val totalNotes by viewModel.totalNotes.collectAsStateWithLifecycle()
   val query by viewModel.query.collectAsStateWithLifecycle()
@@ -187,6 +190,16 @@ fun HomeScreen(
           onNewSubfolder = { dialog = HomeDialog.NewFolder(parent = node) },
           onMove = { dialog = HomeDialog.Move(node) },
           onDelete = { dialog = HomeDialog.Delete(node) },
+        )
+      }
+
+      // comme dans Notes d'iOS : la corbeille, gardée 30 jours, après les dossiers
+      item(key = "trash") {
+        NavigationRow(
+          icon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+          label = stringResource(R.string.trash_title),
+          count = pluralStringResource(R.plurals.trash_count, trashCount, trashCount),
+          onClick = onOpenTrash,
         )
       }
 

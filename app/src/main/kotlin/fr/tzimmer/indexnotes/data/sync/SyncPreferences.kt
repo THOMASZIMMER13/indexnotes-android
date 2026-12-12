@@ -27,7 +27,20 @@ class SyncPreferences
       get() = prefs.getLong(KEY_LAST, 0L).takeIf { it > 0L }
       set(value) = prefs.edit { putLong(KEY_LAST, value ?: 0L) }
 
+    /**
+     * Les éléments supprimés définitivement du téléphone, dont le fichier reste à effacer de Drive
+     * (« note:<id> » ou « folder:<id> ») : sans cela, la synchronisation les ferait revenir.
+     */
+    var pendingRemoteDeletes: Set<String>
+      get() = prefs.getStringSet(KEY_PENDING_DELETES, emptySet()).orEmpty().toSet()
+      set(value) = prefs.edit { putStringSet(KEY_PENDING_DELETES, value) }
+
+    fun addPendingRemoteDelete(key: String) {
+      pendingRemoteDeletes = pendingRemoteDeletes + key
+    }
+
     private companion object {
+      const val KEY_PENDING_DELETES = "pending_remote_deletes"
       const val KEY_ENABLED = "enabled"
       const val KEY_ROOT = "root_folder_id"
       const val KEY_LAST = "last_sync_at"
