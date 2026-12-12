@@ -56,4 +56,12 @@ class ExtraRulesTest {
     assertEquals("# Courses: samedi\n\n- [ ] Pain\n", toMarkdown(note, "Nouvelle note"))
     assertEquals("Courses  samedi.md", fileNameFor(note, "Nouvelle note"))
   }
+
+  @Test
+  fun `plain text export and file name`() {
+    val note = Note("1", null, "Courses", "- [ ] Pain\n", 0, 0)
+
+    assertEquals("Courses\n\n- [ ] Pain\n", toPlainText(note, "Nouvelle note"))
+    assertEquals("Courses.txt", fileNameFor(note, "Nouvelle note", extension = "txt"))
+  }
 }

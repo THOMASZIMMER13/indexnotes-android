@@ -1,8 +1,11 @@
 package fr.tzimmer.indexnotes.ui.home
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import fr.tzimmer.indexnotes.data.backup.BackupManager
+import fr.tzimmer.indexnotes.data.backup.ImportPlan
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.domain.FolderNode
 import fr.tzimmer.indexnotes.domain.Note
@@ -10,6 +13,7 @@ import fr.tzimmer.indexnotes.domain.SortOrder
 import fr.tzimmer.indexnotes.domain.folderTree
 import fr.tzimmer.indexnotes.domain.matches
 import fr.tzimmer.indexnotes.domain.sortNotes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,7 +30,38 @@ class HomeViewModel
   @Inject
   constructor(
     private val repository: NotesRepository,
+    private val backup: BackupManager,
   ) : ViewModel() {
+    /** Écrit la sauvegarde ZIP dans [uri] ; [onDone] reçoit le nombre de notes, ou null en cas d'échec. */
+    fun exportBackup(
+      uri: Uri,
+      untitled: String,
+      onDone: (Int?) -> Unit,
+    ) {
+      viewModelScope.launch {
+        onDone(runCatchingNonCancel { backup.export(uri, untitled) })
+      }
+    }
+
+    /** Restaure la sauvegarde ZIP [uri] ; [onDone] reçoit le bilan, ou null si le fichier est illisible. */
+    fun importBackup(
+      uri: Uri,
+      onDone: (ImportPlan?) -> Unit,
+    ) {
+      viewModelScope.launch {
+        onDone(runCatchingNonCancel { backup.import(uri) })
+      }
+    }
+
+    private suspend fun <T> runCatchingNonCancel(block: suspend () -> T): T? =
+      try {
+        block()
+      } catch (error: CancellationException) {
+        throw error
+      } catch (error: Exception) {
+        null
+      }
+
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 

@@ -1,5 +1,7 @@
 package fr.tzimmer.indexnotes.ui.home
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +19,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -109,6 +114,36 @@ fun HomeScreen(
   val announce = rememberAnnouncer()
   val resources = LocalResources.current
   val title = stringResource(R.string.home_title)
+  val untitled = stringResource(R.string.untitled_note)
+  var menu by remember { mutableStateOf(false) }
+
+  // la sauvegarde complète en ZIP, et sa restauration (fusion sans doublons), via le sélecteur de fichiers
+  val exportBackup =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+      if (uri == null) return@rememberLauncherForActivityResult
+      viewModel.exportBackup(uri, untitled) { count ->
+        announce(
+          if (count == null) {
+            resources.getString(R.string.backup_failed)
+          } else {
+            resources.getQuantityString(R.plurals.backup_done, count, count)
+          },
+        )
+      }
+    }
+  val importBackup =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+      if (uri == null) return@rememberLauncherForActivityResult
+      viewModel.importBackup(uri) { plan ->
+        announce(
+          if (plan == null) {
+            resources.getString(R.string.restore_failed)
+          } else {
+            resources.getString(R.string.restore_done, plan.foldersAdded, plan.notesAdded, plan.notesUpdated, plan.duplicatesSkipped)
+          },
+        )
+      }
+    }
 
   Scaffold(
     modifier = Modifier.semantics { paneTitle = title },
@@ -126,6 +161,25 @@ fun HomeScreen(
         actions = {
           IconButton(onClick = { dialog = HomeDialog.NewFolder(parent = null) }) {
             Icon(Icons.Filled.CreateNewFolder, contentDescription = stringResource(R.string.action_new_folder))
+          }
+          IconButton(onClick = { menu = true }) {
+            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_options))
+          }
+          DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+              text = { Text(stringResource(R.string.backup_export)) },
+              onClick = {
+                menu = false
+                exportBackup.launch(backupFileName())
+              },
+            )
+            DropdownMenuItem(
+              text = { Text(stringResource(R.string.backup_restore)) },
+              onClick = {
+                menu = false
+                importBackup.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+              },
+            )
           }
         },
       )
@@ -430,3 +484,8 @@ private fun FolderRow(
     HorizontalDivider()
   }
 }
+
+/** « IndexNotes-sauvegarde-2026-12-13.zip » : un nom daté, trié naturellement. */
+private fun backupFileName(): String =
+  "IndexNotes-sauvegarde-" +
+    java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date()) + ".zip"

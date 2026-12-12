@@ -177,6 +177,19 @@
     <!-- Partage et export -->
     <string name="action_share">Partager</string>
     <string name="action_export">Exporter en Markdown</string>
+    <string name="action_export_text">Exporter en texte brut</string>
+
+    <!-- Sauvegarde -->
+    <string name="backup_export">Exporter une sauvegarde (ZIP)</string>
+    <string name="backup_restore">Restaurer une sauvegarde</string>
+    <plurals name="backup_done">
+        <item quantity="one">Sauvegarde enregistrée : %d note</item>
+        <item quantity="many">Sauvegarde enregistrée : %d notes</item>
+        <item quantity="other">Sauvegarde enregistrée : %d notes</item>
+    </plurals>
+    <string name="backup_failed">La sauvegarde n\'a pas pu être enregistrée</string>
+    <string name="restore_done">Sauvegarde restaurée : %1$d dossiers et %2$d notes ajoutés, %3$d notes mises à jour, %4$d déjà présentes ignorées</string>
+    <string name="restore_failed">Ce fichier n\'est pas une sauvegarde IndexNotes lisible</string>
     <string name="export_done">Note exportée</string>
     <string name="export_failed">L\'export a échoué</string>
 </resources>

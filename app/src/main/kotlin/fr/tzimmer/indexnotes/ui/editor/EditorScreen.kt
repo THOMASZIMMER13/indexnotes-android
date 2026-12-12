@@ -71,6 +71,7 @@ import fr.tzimmer.indexnotes.R
 import fr.tzimmer.indexnotes.domain.checklistItems
 import fr.tzimmer.indexnotes.domain.fileNameFor
 import fr.tzimmer.indexnotes.domain.toMarkdown
+import fr.tzimmer.indexnotes.domain.toPlainText
 import fr.tzimmer.indexnotes.domain.toggleBullet
 import fr.tzimmer.indexnotes.domain.wordCount
 import fr.tzimmer.indexnotes.ui.common.ConfirmDialog
@@ -144,20 +145,29 @@ fun EditorScreen(
         }
     }
 
-  // l'export : un fichier .md choisi par l'utilisateur (téléphone, Drive…)
+  // l'export : un fichier choisi par l'utilisateur (téléphone, Drive…), en Markdown ou texte brut
+  fun writeExport(
+    uri: android.net.Uri?,
+    text: String,
+  ) {
+    if (uri == null) return
+    scope.launch {
+      val written =
+        withContext(Dispatchers.IO) {
+          runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } != null
+          }.getOrDefault(false)
+        }
+      announce(resources.getString(if (written) R.string.export_done else R.string.export_failed))
+    }
+  }
   val export =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
-      if (uri == null) return@rememberLauncherForActivityResult
-      val markdown = toMarkdown(viewModel.current(), untitled)
-      scope.launch {
-        val written =
-          withContext(Dispatchers.IO) {
-            runCatching {
-              context.contentResolver.openOutputStream(uri)?.use { it.write(markdown.toByteArray()) } != null
-            }.getOrDefault(false)
-          }
-        announce(resources.getString(if (written) R.string.export_done else R.string.export_failed))
-      }
+      writeExport(uri, toMarkdown(viewModel.current(), untitled))
+    }
+  val exportText =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+      writeExport(uri, toPlainText(viewModel.current(), untitled))
     }
 
   Scaffold(
@@ -219,6 +229,13 @@ fun EditorScreen(
               onClick = {
                 menu = false
                 export.launch(fileNameFor(viewModel.current(), untitled))
+              },
+            )
+            DropdownMenuItem(
+              text = { Text(stringResource(R.string.action_export_text)) },
+              onClick = {
+                menu = false
+                exportText.launch(fileNameFor(viewModel.current(), untitled, extension = "txt"))
               },
             )
           }

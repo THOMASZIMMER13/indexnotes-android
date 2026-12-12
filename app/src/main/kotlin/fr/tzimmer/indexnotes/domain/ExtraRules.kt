@@ -69,12 +69,22 @@ fun toMarkdown(
 fun fileNameFor(
   note: Note,
   fallbackTitle: String,
+  extension: String = "md",
 ): String =
   displayTitle(note, fallbackTitle)
     .replace(Regex("""[\\/:*?"<>|]"""), " ")
     .trim()
     .take(60)
-    .ifEmpty { fallbackTitle } + ".md"
+    .ifEmpty { fallbackTitle } + "." + extension
+
+/** La note en texte brut : le titre, une ligne vide, puis le texte. */
+fun toPlainText(
+  note: Note,
+  fallbackTitle: String,
+): String {
+  val title = displayTitle(note, fallbackTitle)
+  return if (note.body.isBlank()) "$title\n" else "$title\n\n${note.body.trimEnd()}\n"
+}
 
 /**
  * Le titre de la copie gardée lors d'un conflit : « Courses (conflit) » ; sans titre, la première
