@@ -87,6 +87,10 @@ interface NoteDao {
     at: Long,
   )
 
+  /** The locked notes are sent again (encrypted, once the vault key exists). */
+  @Query("UPDATE notes SET dirty = 1 WHERE locked = 1")
+  suspend fun markLockedDirty()
+
   /** Only the reminder changes: a text being typed in the editor is never overwritten. */
   @Query("UPDATE notes SET reminderAt = :at, updatedAt = :now, dirty = 1 WHERE id = :id")
   suspend fun setReminder(

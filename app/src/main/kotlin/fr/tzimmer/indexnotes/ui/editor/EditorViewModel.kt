@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import fr.tzimmer.indexnotes.data.crypto.NoteVault
+import fr.tzimmer.indexnotes.data.crypto.VaultStatus
 import fr.tzimmer.indexnotes.data.repository.NoteContent
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.domain.EditHistory
@@ -40,7 +42,11 @@ class EditorViewModel
   constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: NotesRepository,
+    private val vault: NoteVault,
   ) : ViewModel() {
+    /** Locked notes go to Drive encrypted (otherwise they stay on this phone). */
+    fun encryptionReady(): Boolean = vault.status.value == VaultStatus.READY
+
     val noteId: String = checkNotNull(savedStateHandle.get<String>("noteId"))
 
     private val _title = MutableStateFlow("")

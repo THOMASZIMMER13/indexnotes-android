@@ -34,6 +34,8 @@ data class NotePayload(
   val locked: Boolean = false,
   // absent des fichiers écrits avant les rappels : aucun rappel
   val reminderAt: Long? = null,
+  // le texte d'une note verrouillée est chiffré (VaultCrypto) : illisible sur Drive
+  val encrypted: Boolean = false,
 )
 
 /** Un fichier de Drive, tel que la liste le décrit (ses propriétés d'app identifient l'élément). */

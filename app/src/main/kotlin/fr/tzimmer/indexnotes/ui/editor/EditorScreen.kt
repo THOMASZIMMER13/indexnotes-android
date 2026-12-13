@@ -207,7 +207,13 @@ fun EditorScreen(
                 onClick = {
                   menu = false
                   viewModel.setLocked(locked.not())
-                  announce(resources.getString(if (locked) R.string.note_lock_removed else R.string.note_locked))
+                  announce(
+                    when {
+                      locked -> resources.getString(R.string.note_lock_removed)
+                      viewModel.encryptionReady() -> resources.getString(R.string.note_locked_encrypted)
+                      else -> resources.getString(R.string.note_locked_local)
+                    },
+                  )
                 },
               )
             }

@@ -148,6 +148,9 @@ class NotesRepository
 
     suspend fun deleteNote(id: String) = noteDao.moveToTrash(id, clock())
 
+    /** Every locked note is sent again to Drive, now encrypted. */
+    suspend fun markLockedForUpload() = noteDao.markLockedDirty()
+
     /** The reminder of a note ([at] null: removed), synced with the note. */
     suspend fun setReminder(
       id: String,

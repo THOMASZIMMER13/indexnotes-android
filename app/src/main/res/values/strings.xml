@@ -291,4 +291,28 @@
     <string name="tags_existing">Étiquettes existantes</string>
     <string name="tag_added">Étiquette %1$s ajoutée</string>
     <string name="action_add">Ajouter</string>
+    <string name="vault_section">Chiffrement des notes verrouillées</string>
+    <string name="vault_none">Non configuré : les notes verrouillées restent sur ce téléphone et ne vont pas sur Google Drive.</string>
+    <string name="vault_ready">Activé : le texte des notes verrouillées est chiffré sur ce téléphone avant d\'aller sur Google Drive. Leur titre reste lisible.</string>
+    <string name="vault_needs_code">Le chiffrement a été configuré sur un autre appareil. Saisissez votre code de récupération pour lire les notes verrouillées ici.</string>
+    <string name="vault_create">Configurer le chiffrement</string>
+    <string name="vault_create_text">IndexNotes va créer une clé de chiffrement et un code de récupération. Ce code est le seul moyen d\'ouvrir vos notes verrouillées sur un autre appareil : gardez-le dans un gestionnaire de mots de passe. Sans lui, personne ne peut les récupérer, pas même Google.</string>
+    <string name="vault_creating">Création de la clé…</string>
+    <string name="vault_enter_code">Saisir le code de récupération</string>
+    <string name="vault_show_code">Afficher le code de récupération</string>
+    <string name="vault_code_title">Code de récupération</string>
+    <string name="vault_code_text">Notez ce code et gardez-le en sécurité, par exemple dans Bitwarden. Il vous sera demandé sur un nouveau téléphone.</string>
+    <string name="vault_copy_code">Copier le code</string>
+    <string name="vault_code_copied">Code copié</string>
+    <string name="vault_code_saved">J\'ai enregistré mon code</string>
+    <string name="vault_checking">Vérification du code…</string>
+    <string name="vault_unlocked">Code accepté : les notes verrouillées arrivent</string>
+    <string name="vault_wrong_code">Code incorrect</string>
+    <string name="note_locked_encrypted">Note verrouillée. Son texte sera chiffré sur Google Drive.</string>
+    <string name="note_locked_local">Note verrouillée. Elle reste sur ce téléphone tant que le chiffrement n\'est pas configuré dans Réglages.</string>
+    <plurals name="vault_waiting">
+        <item quantity="one">%d note verrouillée attend le chiffrement</item>
+        <item quantity="many">%d notes verrouillées attendent le chiffrement</item>
+        <item quantity="other">%d notes verrouillées attendent le chiffrement</item>
+    </plurals>
 </resources>

@@ -11,6 +11,7 @@ import com.squareup.moshi.JsonEncodingException
 import com.squareup.moshi.Moshi
 import dagger.hilt.android.qualifiers.ApplicationContext
 import fr.tzimmer.indexnotes.R
+import fr.tzimmer.indexnotes.data.crypto.NoteVault
 import fr.tzimmer.indexnotes.data.local.FolderDao
 import fr.tzimmer.indexnotes.data.local.NoteDao
 import fr.tzimmer.indexnotes.data.log.AppLog
@@ -88,6 +89,7 @@ class DriveSyncManager
     private val repository: NotesRepository,
     private val announcer: Announcer,
     private val sharedFolders: SharedFolders,
+    private val vault: NoteVault,
     moshi: Moshi,
   ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -95,6 +97,9 @@ class DriveSyncManager
     private val folderAdapter = moshi.adapter(FolderPayload::class.java)
     private val noteAdapter = moshi.adapter(NotePayload::class.java)
     private var started = false
+
+    // locked notes not sent or not readable in this sync: no vault key on this phone
+    private var waitingLocked = 0
 
     private val _state =
       MutableStateFlow<SyncState>(if (prefs.enabled) SyncState.Synced(prefs.lastSyncAt ?: 0L) else SyncState.NotConnected)
@@ -413,6 +418,8 @@ class DriveSyncManager
       val root = resolveRoot(token)
 
       val files = api.listFiles(token, root)
+      waitingLocked = 0
+      syncVault(token, root, files)
       // shared folders first: their items are then left out of the personal sync
       val shared = sharedFolders.syncAll(token, files)
       val remote =
@@ -469,6 +476,7 @@ class DriveSyncManager
           }
         }
       }
+      vault.setWaiting(waitingLocked)
       val conflicts = plan.count { it is SyncAction.Conflict }
       if (conflicts > 0) announcer.announce(context.resources.getQuantityString(R.plurals.sync_conflicts, conflicts, conflicts))
       return SyncSummary(
@@ -486,10 +494,26 @@ class DriveSyncManager
       folders: Map<String, fr.tzimmer.indexnotes.data.local.FolderEntity>,
       notes: Map<String, fr.tzimmer.indexnotes.data.local.NoteEntity>,
     ) {
+      val note = if (action.kind == SyncKind.NOTE) notes.getValue(action.id) else null
+      // a locked note only leaves the phone encrypted: without the key, it waits here
+      if (note != null && note.locked && vault.hasKey().not()) {
+        waitingLocked++
+        return
+      }
       val (json, updatedAt) =
-        when (action.kind) {
-          SyncKind.FOLDER -> folders.getValue(action.id).let { folderAdapter.toJson(it.toPayload()) to it.updatedAt }
-          SyncKind.NOTE -> notes.getValue(action.id).let { noteAdapter.toJson(it.toPayload()) to it.updatedAt }
+        when {
+          note == null -> {
+            folders.getValue(action.id).let { folderAdapter.toJson(it.toPayload()) to it.updatedAt }
+          }
+
+          note.locked -> {
+            val sealed = note.toPayload().let { it.copy(body = vault.encrypt(it.id, it.body), encrypted = true) }
+            noteAdapter.toJson(sealed) to note.updatedAt
+          }
+
+          else -> {
+            noteAdapter.toJson(note.toPayload()) to note.updatedAt
+          }
         }
       val properties =
         mapOf(
@@ -498,11 +522,53 @@ class DriveSyncManager
           DriveApi.PROP_ID to action.id,
           DriveApi.PROP_UPDATED to updatedAt.toString(),
         )
-      when (val fileId = action.fileId) {
-        null -> api.create(token, root, "${nameOf(action.kind)}-${action.id}.json", properties, json)
-        else -> api.update(token, fileId, properties, json)
+      val fileId = action.fileId
+      val name = "${nameOf(action.kind)}-${action.id}.json"
+      when {
+        fileId == null -> {
+          api.create(token, root, name, properties, json)
+        }
+
+        // a locked note goes to a new file: Drive keeps no earlier, readable version of it
+        note?.locked == true -> {
+          api.create(token, root, name, properties, json)
+          api.delete(token, fileId)
+        }
+
+        else -> {
+          api.update(token, fileId, properties, json)
+        }
       }
       markClean(action.kind, action.id, updatedAt)
+    }
+
+    /** The text of a note received from Drive, decrypted if needed; null without the key. */
+    private fun readable(payload: NotePayload): NotePayload? {
+      if (payload.encrypted.not()) return payload
+      val text = vault.decrypt(payload.id, payload.body)
+      if (text == null) {
+        waitingLocked++
+        return null
+      }
+      return payload.copy(body = text, encrypted = false)
+    }
+
+    /** The vault key file of Drive: sent from the phone that made it, found by the others. */
+    private suspend fun syncVault(
+      token: String,
+      root: String,
+      files: List<DriveFile>,
+    ) {
+      val remote = files.firstOrNull { it.appProperties?.get(DriveApi.PROP_KIND) == KIND_VAULT }
+      if (remote != null) {
+        vault.foundOnDrive(api.download(token, remote.id))
+        return
+      }
+      val wrapped = vault.wrappedToUpload() ?: return
+      val properties =
+        mapOf(DriveApi.PROP_APP to DriveApi.APP_MARK, DriveApi.PROP_KIND to KIND_VAULT, DriveApi.PROP_ID to KIND_VAULT)
+      api.create(token, root, "IndexNotes - cle de chiffrement.json", properties, "{\"wrapped\":\"$wrapped\"}")
+      vault.markUploaded()
     }
 
     private suspend fun download(
@@ -518,7 +584,7 @@ class DriveSyncManager
           }
 
           SyncKind.NOTE -> {
-            noteAdapter.fromJson(json)?.let { payload ->
+            noteAdapter.fromJson(json)?.let { readable(it) }?.let { payload ->
               // une note dont le dossier n'est pas (encore) là reste visible, sans dossier
               val folderId = payload.folderId?.takeIf { folderDao.get(it) != null }
               noteDao.upsert(payload.toEntity().copy(folderId = folderId))
@@ -563,6 +629,7 @@ class DriveSyncManager
 
     private companion object {
       const val CHANGE_DEBOUNCE_MS = 5_000L
+      const val KIND_VAULT = "vault"
       const val HTTP_NOT_FOUND = 404
       const val HTTP_UNAUTHORIZED = 401
     }
