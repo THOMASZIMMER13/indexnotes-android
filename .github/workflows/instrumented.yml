@@ -49,6 +49,12 @@ jobs:
       - name: Build release APK
         run: ./gradlew assembleRelease
 
+      # Compiled before the emulator starts: both at once exhaust the runner's memory.
+      - name: Build debug and test APKs
+        run: |
+          ./gradlew assembleDebug assembleDebugAndroidTest
+          ./gradlew --stop
+
       - name: Run instrumented tests and the release smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
