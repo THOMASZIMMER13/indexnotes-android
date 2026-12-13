@@ -14,6 +14,8 @@ import fr.tzimmer.indexnotes.R
 import fr.tzimmer.indexnotes.data.crypto.NoteVault
 import fr.tzimmer.indexnotes.data.local.FolderDao
 import fr.tzimmer.indexnotes.data.local.NoteDao
+import fr.tzimmer.indexnotes.data.local.SyncStateDao
+import fr.tzimmer.indexnotes.data.local.SyncStateEntity
 import fr.tzimmer.indexnotes.data.log.AppLog
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.domain.LocalRecord
@@ -90,6 +92,8 @@ class DriveSyncManager
     private val announcer: Announcer,
     private val sharedFolders: SharedFolders,
     private val vault: NoteVault,
+    private val envelopes: EnvelopeReader,
+    private val syncStates: SyncStateDao,
     moshi: Moshi,
   ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -176,10 +180,10 @@ class DriveSyncManager
       folderId: String,
       email: String,
       onDone: (fileId: String?, error: String?) -> Unit,
-    ) = shareAction(onDone) { token ->
-      val root = resolveRoot(token)
-      val share = sharedFolders.create(token, root, folderId)
-      api.share(token, share.fileId, email.trim())
+    ) = shareAction(onDone) { store ->
+      val root = store.root()
+      val share = sharedFolders.create(store, root, folderId)
+      store.share(share.fileId, email.trim())
       share.fileId
     }
 
@@ -187,14 +191,14 @@ class DriveSyncManager
     fun joinShare(
       fileId: String,
       onDone: (name: String?, error: String?) -> Unit,
-    ) = shareAction(onDone) { token -> sharedFolders.join(token, fileId) }
+    ) = shareAction(onDone) { store -> sharedFolders.join(store, fileId) }
 
     /** The owner stops sharing, a guest leaves. */
     fun endShare(
       share: Share,
       onDone: (String?, String?) -> Unit,
-    ) = shareAction(onDone) { token ->
-      if (share.owner) sharedFolders.stop(token, share) else sharedFolders.leave(share)
+    ) = shareAction(onDone) { store ->
+      if (share.owner) sharedFolders.stop(store, share) else sharedFolders.leave(share)
       share.folderId
     }
 
@@ -202,8 +206,8 @@ class DriveSyncManager
     fun listAccess(
       share: Share,
       onDone: (List<DrivePermission>?, String?) -> Unit,
-    ) = shareAction(onDone, syncAfter = false) { token ->
-      api.permissions(token, share.fileId).filter { it.role != "owner" }
+    ) = shareAction(onDone, syncAfter = false) { store ->
+      store.permissions(share.fileId).filter { it.role != "owner" }
     }
 
     /** Withdraws one person's access to a shared folder. */
@@ -211,7 +215,7 @@ class DriveSyncManager
       share: Share,
       permissionId: String,
       onDone: (Unit?, String?) -> Unit,
-    ) = shareAction(onDone, syncAfter = false) { token -> api.removePermission(token, share.fileId, permissionId) }
+    ) = shareAction(onDone, syncAfter = false) { store -> store.removePermission(share.fileId, permissionId) }
 
     /**
      * The background sync, under the same lock as the others. False: to try again later (no
@@ -229,37 +233,10 @@ class DriveSyncManager
       return true
     }
 
-    /** The "IndexNotes" Drive folder: the oldest one, the others merged into it (point S6). */
-    private suspend fun resolveRoot(token: String): String {
-      val folders = api.rootFolders(token)
-      val kept = folders.firstOrNull()?.id ?: api.findOrCreateRootFolder(token)
-      for (duplicate in folders.drop(1)) mergeRoot(token, duplicate.id, kept)
-      prefs.rootFolderId = kept
-      return kept
-    }
-
-    private suspend fun mergeRoot(
-      token: String,
-      duplicateId: String,
-      keptId: String,
-    ) {
-      fun filesOf(list: List<DriveFile>) =
-        list.map { file ->
-          val props = file.appProperties.orEmpty()
-          val key = props[DriveApi.PROP_KIND]?.let { kind -> props[DriveApi.PROP_ID]?.let { "$kind:$it" } }
-          MergeFile(file.id, key, props[DriveApi.PROP_UPDATED]?.toLongOrNull() ?: 0L)
-        }
-      val plan = planRootMerge(filesOf(api.listFiles(token, keptId)), filesOf(api.listFiles(token, duplicateId)))
-      plan.move.forEach { api.move(token, it, from = duplicateId, to = keptId) }
-      plan.delete.forEach { api.delete(token, it) }
-      api.delete(token, duplicateId)
-      log.log("Google Drive : deux dossiers « IndexNotes » réunis en un (${plan.move.size} fichiers déplacés)")
-    }
-
     private fun <T> shareAction(
       onDone: (T?, String?) -> Unit,
       syncAfter: Boolean = true,
-      block: suspend (String) -> T,
+      block: suspend (DriveStore) -> T,
     ) {
       scope.launch {
         var result: T? = null
@@ -270,7 +247,7 @@ class DriveSyncManager
             failure = context.getString(R.string.share_needs_drive)
           } else {
             try {
-              result = block(outcome.value)
+              result = block(driveStore(outcome.value))
             } catch (error: CancellationException) {
               throw error
             } catch (error: Exception) {
@@ -361,14 +338,14 @@ class DriveSyncManager
         try {
           val summary =
             try {
-              runSync(token)
+              runSync(driveStore(token))
             } catch (error: DriveException) {
               // jeton refusé (expiré, ou accès retiré puis rendu) : un jeton neuf, une seule fois
               if (error.code != HTTP_UNAUTHORIZED) throw error
               auth.clearToken(token)
               when (val outcome = auth.authorize()) {
                 is AuthOutcome.Token -> {
-                  runSync(outcome.value)
+                  runSync(driveStore(outcome.value))
                 }
 
                 is AuthOutcome.NeedsConsent -> {
@@ -414,17 +391,17 @@ class DriveSyncManager
       val conflicts: Int,
     )
 
-    private suspend fun runSync(token: String): SyncSummary {
-      val root = resolveRoot(token)
+    private suspend fun runSync(store: DriveStore): SyncSummary {
+      val root = store.root()
 
-      val files = api.listFiles(token, root)
+      val files = store.list(root)
       waitingLocked = 0
-      syncVault(token, root, files)
+      syncVault(store, root, files)
       // shared folders first: their items are then left out of the personal sync
-      val shared = sharedFolders.syncAll(token, files)
+      val shared = sharedFolders.syncAll(store, files)
       val remote =
         files.mapNotNull { file ->
-          val props = file.appProperties ?: return@mapNotNull null
+          val props = file.properties
           val kind = props[DriveApi.PROP_KIND]?.let { kindOf(it) } ?: return@mapNotNull null
           val id = props[DriveApi.PROP_ID] ?: return@mapNotNull null
           val updatedAt = props[DriveApi.PROP_UPDATED]?.toLongOrNull() ?: 0L
@@ -434,7 +411,7 @@ class DriveSyncManager
       // effacés pour de bon sur le téléphone : leur fichier part de Drive, sinon ils reviendraient
       val pending = prefs.pendingRemoteDeletes
       val (purged, kept) = remote.partition { "${nameOf(it.kind)}:${it.id}" in pending || "${nameOf(it.kind)}:${it.id}" in shared }
-      purged.forEach { api.delete(token, it.fileId) }
+      purged.forEach { store.delete(it.fileId) }
       prefs.pendingRemoteDeletes = prefs.pendingRemoteDeletes - pending
 
       val folders = folderDao.getAll().associateBy { it.id }
@@ -457,11 +434,11 @@ class DriveSyncManager
       for (action in plan) {
         when (action) {
           is SyncAction.Upload -> {
-            upload(token, root, action, folders, notes)
+            upload(store, root, action, folders, notes)
           }
 
           is SyncAction.Download -> {
-            download(token, action.kind, action.fileId)
+            download(store, action.kind, action.fileId)
           }
 
           is SyncAction.MarkClean -> {
@@ -471,7 +448,7 @@ class DriveSyncManager
           is SyncAction.Conflict -> {
             // la version du téléphone est gardée en copie « (conflit) », puis celle de Drive arrive
             notes[action.id]?.let { repository.keepConflictCopy(it) }
-            download(token, action.kind, action.fileId)
+            download(store, action.kind, action.fileId)
             log.log("Conflit : une note modifiée sur deux appareils, les deux versions sont gardées")
           }
         }
@@ -488,7 +465,7 @@ class DriveSyncManager
     }
 
     private suspend fun upload(
-      token: String,
+      store: DriveStore,
       root: String,
       action: SyncAction.Upload,
       folders: Map<String, fr.tzimmer.indexnotes.data.local.FolderEntity>,
@@ -524,22 +501,24 @@ class DriveSyncManager
         )
       val fileId = action.fileId
       val name = "${nameOf(action.kind)}-${action.id}.json"
-      when {
-        fileId == null -> {
-          api.create(token, root, name, properties, json)
-        }
+      val remoteId =
+        when {
+          fileId == null -> {
+            store.create(root, name, properties, json)
+          }
 
-        // a locked note goes to a new file: Drive keeps no earlier, readable version of it
-        note?.locked == true -> {
-          api.create(token, root, name, properties, json)
-          api.delete(token, fileId)
-        }
+          // a locked note goes to a new file: Drive keeps no earlier, readable version of it
+          note?.locked == true -> {
+            store.create(root, name, properties, json).also { store.delete(fileId) }
+          }
 
-        else -> {
-          api.update(token, fileId, properties, json)
+          else -> {
+            store.write(fileId, properties, json)
+            fileId
+          }
         }
-      }
       markClean(action.kind, action.id, updatedAt)
+      remember(action.kind, action.id, remoteId, json, note?.body)
     }
 
     /** The text of a note received from Drive, decrypted if needed; null without the key. */
@@ -555,32 +534,40 @@ class DriveSyncManager
 
     /** The vault key file of Drive: sent from the phone that made it, found by the others. */
     private suspend fun syncVault(
-      token: String,
+      store: DriveStore,
       root: String,
-      files: List<DriveFile>,
+      files: List<RemoteFile>,
     ) {
-      val remote = files.firstOrNull { it.appProperties?.get(DriveApi.PROP_KIND) == KIND_VAULT }
+      val remote = files.firstOrNull { it.properties[DriveApi.PROP_KIND] == KIND_VAULT }
       if (remote != null) {
-        vault.foundOnDrive(api.download(token, remote.id))
+        vault.foundOnDrive(store.read(remote.id))
         return
       }
       val wrapped = vault.wrappedToUpload() ?: return
       val properties =
         mapOf(DriveApi.PROP_APP to DriveApi.APP_MARK, DriveApi.PROP_KIND to KIND_VAULT, DriveApi.PROP_ID to KIND_VAULT)
-      api.create(token, root, "IndexNotes - cle de chiffrement.json", properties, "{\"wrapped\":\"$wrapped\"}")
+      store.create(root, "IndexNotes - cle de chiffrement.json", properties, "{\"wrapped\":\"$wrapped\"}")
       vault.markUploaded()
     }
 
     private suspend fun download(
-      token: String,
+      store: DriveStore,
       kind: SyncKind,
       fileId: String,
     ) {
-      val json = api.download(token, fileId)
+      val json =
+        envelopes.unwrap(store.read(fileId)) ?: run {
+          // a newer format, written by a later version of IndexNotes: left as it is
+          log.log("Synchronisation : fichier d'un format plus récent ignoré ($fileId)")
+          return
+        }
       try {
         when (kind) {
           SyncKind.FOLDER -> {
-            folderAdapter.fromJson(json)?.let { folderDao.upsert(it.toEntity()) }
+            folderAdapter.fromJson(json)?.let {
+              folderDao.upsert(it.toEntity())
+              remember(kind, it.id, fileId, json, null)
+            }
           }
 
           SyncKind.NOTE -> {
@@ -588,6 +575,7 @@ class DriveSyncManager
               // une note dont le dossier n'est pas (encore) là reste visible, sans dossier
               val folderId = payload.folderId?.takeIf { folderDao.get(it) != null }
               noteDao.upsert(payload.toEntity().copy(folderId = folderId))
+              remember(kind, payload.id, fileId, json, payload.body)
             }
           }
         }
@@ -610,6 +598,19 @@ class DriveSyncManager
       }
     }
 
+    /** What this sync left for an item: its file, the SHA-256 of its content, its text at this moment. */
+    private suspend fun remember(
+      kind: SyncKind,
+      id: String,
+      remoteId: String,
+      json: String,
+      body: String?,
+    ) {
+      syncStates.upsert(SyncStateEntity(nameOf(kind), id, PROVIDER_DRIVE, remoteId, sha256Hex(json), body, System.currentTimeMillis()))
+    }
+
+    private fun driveStore(token: String) = DriveStore(api, token, prefs, log)
+
     private fun connectivity() = context.getSystemService(ConnectivityManager::class.java)
 
     private fun isOnline(): Boolean {
@@ -630,6 +631,7 @@ class DriveSyncManager
     private companion object {
       const val CHANGE_DEBOUNCE_MS = 5_000L
       const val KIND_VAULT = "vault"
+      const val PROVIDER_DRIVE = "gdrive"
       const val HTTP_NOT_FOUND = 404
       const val HTTP_UNAUTHORIZED = 401
     }

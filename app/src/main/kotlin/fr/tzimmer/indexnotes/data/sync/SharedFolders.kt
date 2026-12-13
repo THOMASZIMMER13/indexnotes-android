@@ -42,7 +42,7 @@ class SharedFolders
   @Inject
   constructor(
     @ApplicationContext private val context: Context,
-    private val api: DriveApi,
+    private val envelopes: EnvelopeReader,
     private val folderDao: FolderDao,
     private val noteDao: NoteDao,
     private val prefs: SyncPreferences,
@@ -55,20 +55,20 @@ class SharedFolders
 
     /** Syncs every shared folder; returns the keys of the items the personal sync must ignore. */
     suspend fun syncAll(
-      token: String,
-      personalFiles: List<DriveFile>,
+      store: RemoteStore,
+      personalFiles: List<RemoteFile>,
     ): Set<String> {
       // shared from another phone of this account: the file sits in the personal Drive folder
       val mine =
-        personalFiles.filter { it.appProperties?.get(DriveApi.PROP_KIND) == KIND_SHARED }
+        personalFiles.filter { it.properties[DriveApi.PROP_KIND] == KIND_SHARED }
       for (file in mine) {
-        val rootId = file.appProperties?.get(DriveApi.PROP_ID) ?: continue
+        val rootId = file.properties[DriveApi.PROP_ID] ?: continue
         if (prefs.shares.none { it.fileId == file.id }) prefs.putShare(Share(rootId, file.id, owner = true))
       }
       val excluded = mutableSetOf<String>()
       for (share in prefs.shares) {
         try {
-          sync(token, share)
+          sync(store, share)
           excluded += keysOf(share.folderId)
         } catch (error: DriveException) {
           if (error.code != HTTP_NOT_FOUND && error.code != HTTP_FORBIDDEN) throw error
@@ -84,7 +84,7 @@ class SharedFolders
 
     /** Puts [folderId] in a new shared file, in the personal Drive folder [rootFolderId]. */
     suspend fun create(
-      token: String,
+      store: RemoteStore,
       rootFolderId: String,
       folderId: String,
     ): Share {
@@ -98,8 +98,7 @@ class SharedFolders
       val (localFolders, localNotes) = itemsOf(folderId)
       val payload = payloadOf(folderId, localFolders.map { it.toPayload() }, localNotes.map { it.toPayload() })
       val fileId =
-        api.create(
-          token,
+        store.create(
           rootFolderId,
           "IndexNotes - ${root.name}.json",
           properties(folderId),
@@ -113,24 +112,24 @@ class SharedFolders
 
     /** Opens the shared file [fileId], once access to it has been granted in the Google picker. */
     suspend fun join(
-      token: String,
+      store: RemoteStore,
       fileId: String,
     ): String {
-      val payload = read(token, fileId)
+      val payload = read(store, fileId)
       if (prefs.shares.none { it.fileId == fileId }) {
         val share = Share(payload.rootId, fileId, owner = false)
         prefs.putShare(share)
-        sync(token, share)
+        sync(store, share)
       }
       return folderDao.get(payload.rootId)?.name.orEmpty()
     }
 
     /** The owner stops sharing: the file is erased, the folders become ordinary ones again. */
     suspend fun stop(
-      token: String,
+      store: RemoteStore,
       share: Share,
     ) {
-      api.delete(token, share.fileId)
+      store.delete(share.fileId)
       makePersonal(share)
     }
 
@@ -151,22 +150,22 @@ class SharedFolders
     }
 
     private suspend fun sync(
-      token: String,
+      store: RemoteStore,
       share: Share,
     ) {
       repeat(ATTEMPTS) {
-        if (trySync(token, share)) return
+        if (trySync(store, share)) return
       }
       throw IOException("Shared folder busy")
     }
 
     /** One pass; false when someone else wrote the file meanwhile, so it must start over. */
     private suspend fun trySync(
-      token: String,
+      store: RemoteStore,
       share: Share,
     ): Boolean {
-      val version = api.version(token, share.fileId)
-      var payload = read(token, share.fileId)
+      val version = store.version(share.fileId)
+      var payload = read(store, share.fileId)
       val known = prefs.knownItems(share.fileId)
       val purged = prefs.pendingRemoteDeletes
 
@@ -224,8 +223,8 @@ class SharedFolders
 
       val result = payloadOf(share.folderId, sentFolders.values.toList(), sentNotes.values.toList())
       if (changed) {
-        if (api.version(token, share.fileId) != version) return false
-        api.update(token, share.fileId, properties(share.folderId), adapter.toJson(result))
+        if (store.version(share.fileId) != version) return false
+        store.write(share.fileId, properties(share.folderId), adapter.toJson(result))
         for ((kind, id) in uploaded) {
           val updatedAt = if (kind == SyncKind.FOLDER) folderById.getValue(id).updatedAt else noteById.getValue(id).updatedAt
           markClean(kind, id, updatedAt)
@@ -236,10 +235,10 @@ class SharedFolders
     }
 
     private suspend fun read(
-      token: String,
+      store: RemoteStore,
       fileId: String,
     ): SharedPayload {
-      val json = api.download(token, fileId)
+      val json = envelopes.unwrap(store.read(fileId)) ?: throw IOException("Shared folder written by a newer version")
       return try {
         requireNotNull(adapter.fromJson(json))
       } catch (error: JsonDataException) {

@@ -1,0 +1,133 @@
+package fr.tzimmer.indexnotes.data.sync
+
+import fr.tzimmer.indexnotes.data.log.AppLog
+import fr.tzimmer.indexnotes.domain.MergeFile
+import fr.tzimmer.indexnotes.domain.planRootMerge
+
+/** A file of the remote store: its id and its properties (kind, entity id, update time…). */
+data class RemoteFile(
+  val id: String,
+  val properties: Map<String, String>,
+)
+
+/**
+ * Where the notes are kept away from the phone. The sync only talks to this interface, so that
+ * WebDAV, Nextcloud or a local folder can come next to Google Drive without touching it.
+ * Every method can throw an IOException (network) or a store-specific error.
+ */
+interface RemoteStore {
+  /** The name said to the user ("Google Drive"). */
+  val name: String
+
+  /** The IndexNotes folder of the store, created if needed; its id. */
+  suspend fun root(): String
+
+  /** The IndexNotes files in [folderId]. */
+  suspend fun list(folderId: String): List<RemoteFile>
+
+  suspend fun read(fileId: String): String
+
+  /** A new file; its id. */
+  suspend fun create(
+    folderId: String,
+    name: String,
+    properties: Map<String, String>,
+    content: String,
+  ): String
+
+  suspend fun write(
+    fileId: String,
+    properties: Map<String, String>,
+    content: String,
+  )
+
+  /** Erases the file; already gone is not an error. */
+  suspend fun delete(fileId: String)
+
+  /** A value that changes each time the file is written. */
+  suspend fun version(fileId: String): String
+}
+
+/** A store whose files can be shared with other people (Google Drive). */
+interface SharingStore : RemoteStore {
+  suspend fun share(
+    fileId: String,
+    email: String,
+  )
+
+  suspend fun permissions(fileId: String): List<DrivePermission>
+
+  suspend fun removePermission(
+    fileId: String,
+    permissionId: String,
+  )
+}
+
+/** Google Drive, with the access token of this sync. */
+class DriveStore(
+  private val api: DriveApi,
+  private val token: String,
+  private val prefs: SyncPreferences,
+  private val log: AppLog,
+) : SharingStore {
+  override val name = "Google Drive"
+
+  /** The oldest "IndexNotes" folder; the others, made by two first connections at once, merged into it. */
+  override suspend fun root(): String {
+    val folders = api.rootFolders(token)
+    val kept = folders.firstOrNull()?.id ?: api.findOrCreateRootFolder(token)
+    for (duplicate in folders.drop(1)) mergeRoot(duplicate.id, kept)
+    prefs.rootFolderId = kept
+    return kept
+  }
+
+  private suspend fun mergeRoot(
+    duplicateId: String,
+    keptId: String,
+  ) {
+    fun filesOf(list: List<DriveFile>) =
+      list.map { file ->
+        val props = file.appProperties.orEmpty()
+        val key = props[DriveApi.PROP_KIND]?.let { kind -> props[DriveApi.PROP_ID]?.let { "$kind:$it" } }
+        MergeFile(file.id, key, props[DriveApi.PROP_UPDATED]?.toLongOrNull() ?: 0L)
+      }
+    val plan = planRootMerge(filesOf(api.listFiles(token, keptId)), filesOf(api.listFiles(token, duplicateId)))
+    plan.move.forEach { api.move(token, it, from = duplicateId, to = keptId) }
+    plan.delete.forEach { api.delete(token, it) }
+    api.delete(token, duplicateId)
+    log.log("Google Drive : deux dossiers « IndexNotes » réunis en un (${plan.move.size} fichiers déplacés)")
+  }
+
+  override suspend fun list(folderId: String) = api.listFiles(token, folderId).map { RemoteFile(it.id, it.appProperties.orEmpty()) }
+
+  override suspend fun read(fileId: String) = api.download(token, fileId)
+
+  override suspend fun create(
+    folderId: String,
+    name: String,
+    properties: Map<String, String>,
+    content: String,
+  ) = api.create(token, folderId, name, properties, content)
+
+  override suspend fun write(
+    fileId: String,
+    properties: Map<String, String>,
+    content: String,
+  ) = api.update(token, fileId, properties, content)
+
+  override suspend fun delete(fileId: String) = api.delete(token, fileId)
+
+  override suspend fun version(fileId: String) = api.version(token, fileId)
+
+  override suspend fun share(
+    fileId: String,
+    email: String,
+  ) = api.share(token, fileId, email)
+
+  override suspend fun permissions(fileId: String) = api.permissions(token, fileId)
+
+  override suspend fun removePermission(
+    fileId: String,
+    permissionId: String,
+  ) = api.removePermission(token, fileId, permissionId)
+}

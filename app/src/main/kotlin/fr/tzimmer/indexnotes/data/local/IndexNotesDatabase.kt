@@ -5,13 +5,16 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
+/** The version of the database; a migration leads to it from each earlier one. */
+const val DATABASE_VERSION = 6
+
 /**
  * La base locale : la source de vérité de l'app, qui fonctionne entièrement hors ligne.
  * Google Drive n'en est qu'une copie synchronisée.
  */
 @Database(
-  entities = [FolderEntity::class, NoteEntity::class, NoteVersionEntity::class],
-  version = 5,
+  entities = [FolderEntity::class, NoteEntity::class, NoteVersionEntity::class, SyncStateEntity::class],
+  version = DATABASE_VERSION,
   exportSchema = true,
 )
 abstract class IndexNotesDatabase : RoomDatabase() {
@@ -20,6 +23,8 @@ abstract class IndexNotesDatabase : RoomDatabase() {
   abstract fun noteDao(): NoteDao
 
   abstract fun noteVersionDao(): NoteVersionDao
+
+  abstract fun syncStateDao(): SyncStateDao
 }
 
 /** Version 2 : les notes verrouillées. Les notes existantes restent déverrouillées. */
