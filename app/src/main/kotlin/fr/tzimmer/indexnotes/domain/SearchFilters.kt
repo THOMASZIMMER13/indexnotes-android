@@ -57,10 +57,11 @@ fun filterNotes(
   query: String,
   filters: SearchFilters,
   startOfToday: Long,
+  found: Set<String>? = null,
 ): List<Note> {
   val since = periodStart(filters.period, startOfToday)
   return notes.filter { note ->
-    matches(note, query) &&
+    (if (found != null) note.id in found else matches(note, query)) &&
       (filters.pinnedOnly.not() || note.pinned) &&
       note.updatedAt >= since &&
       (filters.tag == null || filters.tag in noteTags(note))

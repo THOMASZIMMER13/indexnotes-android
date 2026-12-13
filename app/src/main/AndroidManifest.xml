@@ -42,6 +42,17 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="indexnotes" android:host="partage" />
             </intent-filter>
+            <!-- text shared by another app, or selected text: "IndexNotes" -->
+            <intent-filter android:label="@string/share_in_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+            </intent-filter>
+            <intent-filter android:label="@string/share_in_label">
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
             <!-- appui long sur l'icône : « Nouvelle note » -->
             <meta-data
                 android:name="android.app.shortcuts"

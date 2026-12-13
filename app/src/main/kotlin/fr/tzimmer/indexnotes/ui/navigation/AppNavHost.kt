@@ -2,6 +2,10 @@ package fr.tzimmer.indexnotes.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalResources
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavType
@@ -16,6 +20,8 @@ import fr.tzimmer.indexnotes.ui.home.HomeScreen
 import fr.tzimmer.indexnotes.ui.log.LogScreen
 import fr.tzimmer.indexnotes.ui.notes.NotesScreen
 import fr.tzimmer.indexnotes.ui.settings.SettingsScreen
+import fr.tzimmer.indexnotes.ui.share.ShareDialog
+import fr.tzimmer.indexnotes.ui.tasks.TasksScreen
 import fr.tzimmer.indexnotes.ui.trash.TrashScreen
 
 /** « all » : la liste « Toutes les notes » plutôt qu'un dossier. */
@@ -28,6 +34,7 @@ object Routes {
   const val TRASH = "trash"
   const val LOG = "log"
   const val SETTINGS = "settings"
+  const val TASKS = "tasks"
 
   fun notes(folderId: String?) = "notes/${folderId ?: ALL_NOTES}"
 
@@ -44,6 +51,8 @@ fun AppNavHost(
   val navController = rememberNavController()
   val announce = rememberAnnouncer()
   val resources = LocalResources.current
+  // text received from another app: the dialog stays until a choice is made
+  var sharing by rememberSaveable { mutableStateOf<LaunchAction.Share?>(null) }
 
   // un raccourci ou le widget : l'éditeur s'ouvre par-dessus l'écran principal, comme d'habitude
   LaunchedEffect(launchAction) {
@@ -58,6 +67,10 @@ fun AppNavHost(
 
       is LaunchAction.OpenNote -> {
         navController.navigate(Routes.editor(action.noteId))
+      }
+
+      is LaunchAction.Share -> {
+        sharing = action
       }
 
       is LaunchAction.JoinShare -> {
@@ -83,11 +96,19 @@ fun AppNavHost(
         onOpenTrash = { navController.navigate(Routes.TRASH) },
         onOpenLog = { navController.navigate(Routes.LOG) },
         onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+        onOpenTasks = { navController.navigate(Routes.TASKS) },
       )
     }
 
     composable(Routes.SETTINGS) {
       SettingsScreen(onBack = { navController.popBackStack() })
+    }
+
+    composable(Routes.TASKS) {
+      TasksScreen(
+        onBack = { navController.popBackStack() },
+        onOpenNote = { navController.navigate(Routes.editor(it)) },
+      )
     }
 
     composable(Routes.LOG) {
@@ -114,5 +135,16 @@ fun AppNavHost(
     ) {
       EditorScreen(onBack = { navController.popBackStack() })
     }
+  }
+
+  sharing?.let { share ->
+    ShareDialog(
+      share = share,
+      onOpenNote = { id ->
+        sharing = null
+        navController.navigate(Routes.editor(id))
+      },
+      onDismiss = { sharing = null },
+    )
   }
 }

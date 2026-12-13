@@ -65,6 +65,7 @@ fun NotesScreen(
   viewModel: NotesViewModel = hiltViewModel(),
 ) {
   val notes by viewModel.notes.collectAsStateWithLifecycle()
+  val snippets by viewModel.snippets.collectAsStateWithLifecycle()
   val query by viewModel.query.collectAsStateWithLifecycle()
   val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
   val folderName by viewModel.folderName.collectAsStateWithLifecycle()
@@ -156,6 +157,7 @@ fun NotesScreen(
         NoteRow(
           note = note,
           onOpen = { onOpenNote(note.id) },
+          match = snippets[note.id],
           actions =
             listOf(
               CustomAccessibilityAction(pinLabel) {

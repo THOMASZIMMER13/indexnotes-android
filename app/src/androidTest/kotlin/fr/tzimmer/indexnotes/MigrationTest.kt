@@ -11,6 +11,8 @@ import fr.tzimmer.indexnotes.data.local.MIGRATION_2_3
 import fr.tzimmer.indexnotes.data.local.MIGRATION_3_4
 import fr.tzimmer.indexnotes.data.local.MIGRATION_4_5
 import fr.tzimmer.indexnotes.data.local.MIGRATION_5_6
+import fr.tzimmer.indexnotes.data.local.MIGRATION_6_7
+import fr.tzimmer.indexnotes.data.local.exactSearch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -66,7 +68,7 @@ class MigrationTest {
     val room =
       Room
         .databaseBuilder(context, IndexNotesDatabase::class.java, name)
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
         .setDriver(BundledSQLiteDriver())
         .build()
 
@@ -78,6 +80,8 @@ class MigrationTest {
       assertNull(note.syncedUpdatedAt)
       assertNull(note.reminderAt)
       assertEquals("Travail", requireNotNull(room.folderDao().get("f1")).name)
+      // the search index is filled with the notes already there
+      assertEquals(listOf("n1"), room.searchDao().hits(exactSearch("\"pain\"*")).map { it.noteId })
     }
     room.close()
   }

@@ -3,6 +3,7 @@ package fr.tzimmer.indexnotes.ui.navigation
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import fr.tzimmer.indexnotes.MainActivity
@@ -24,6 +25,13 @@ sealed interface LaunchAction {
   /** Back from the Google picker: open the shared folder of this file. */
   data class JoinShare(
     val fileId: String,
+  ) : LaunchAction
+
+  /** Text sent by another app (Partager, or the menu of a selected text). */
+  data class Share(
+    val text: String?,
+    val stream: Uri?,
+    val subject: String?,
   ) : LaunchAction
 
   companion object {
@@ -48,6 +56,22 @@ sealed interface LaunchAction {
 
         ACTION_OPEN_NOTE -> {
           intent.getStringExtra(EXTRA_NOTE_ID)?.let { OpenNote(it) }
+        }
+
+        Intent.ACTION_SEND -> {
+          val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+          val stream =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+              intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+              @Suppress("DEPRECATION")
+              intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            }
+          if (text == null && stream == null) null else Share(text, stream, intent.getStringExtra(Intent.EXTRA_SUBJECT))
+        }
+
+        Intent.ACTION_PROCESS_TEXT -> {
+          intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.let { Share(it, null, null) }
         }
 
         else -> {

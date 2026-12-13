@@ -356,4 +356,35 @@
     <string name="import_failed">Import impossible : fichier illisible</string>
     <string name="import_nothing">Aucune nouvelle note. Déjà présentes : %1$d. Fichiers non lus : %2$d.</string>
     <string name="import_done">%1$d notes importées dans « %2$s ». Déjà présentes : %3$d. Fichiers non lus : %4$d.</string>
+    <string name="search_found">trouvé : %1$s</string>
+    <string name="tasks_title">Tâches et actions</string>
+    <string name="tasks_none">Aucune case à cocher en attente.</string>
+    <plurals name="tasks_summary">
+        <item quantity="one">%1$d tâche en attente dans %2$d note</item>
+        <item quantity="many">%1$d tâches en attente dans %2$d notes</item>
+        <item quantity="other">%1$d tâches en attente dans %2$d notes</item>
+    </plurals>
+    <plurals name="tasks_open">
+        <item quantity="one">%d en attente</item>
+        <item quantity="many">%d en attente</item>
+        <item quantity="other">%d en attente</item>
+    </plurals>
+    <string name="tasks_open_note">Ouvrir la note</string>
+    <string name="task_checked">%1$s, cochée</string>
+    <string name="task_changed">La note a changé, case non cochée</string>
+    <string name="share_in_label">Ajouter à IndexNotes</string>
+    <string name="share_in_title">Texte reçu</string>
+    <string name="share_in_loading">Lecture du texte…</string>
+    <string name="share_in_empty">Aucun texte à ajouter.</string>
+    <string name="share_in_new">Nouvelle note</string>
+    <string name="share_in_append">Ajouter à une note existante</string>
+    <string name="share_in_search">Chercher une note</string>
+    <plurals name="share_in_targets">
+        <item quantity="one">%d note</item>
+        <item quantity="many">%d notes</item>
+        <item quantity="other">%d notes</item>
+    </plurals>
+    <string name="share_in_append_to">Ajouter à « %1$s »</string>
+    <string name="share_in_created">Note créée</string>
+    <string name="share_in_appended">Ajouté à « %1$s »</string>
 </resources>

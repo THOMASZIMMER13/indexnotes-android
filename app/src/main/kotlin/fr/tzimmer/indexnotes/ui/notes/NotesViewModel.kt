@@ -18,6 +18,7 @@ import fr.tzimmer.indexnotes.domain.sortNotes
 import fr.tzimmer.indexnotes.domain.startOfToday
 import fr.tzimmer.indexnotes.domain.tagCounts
 import fr.tzimmer.indexnotes.ui.navigation.ALL_NOTES
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,11 +26,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Les notes d'un dossier (ou toutes), triées et filtrées par la recherche. */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class NotesViewModel
   @Inject
@@ -70,9 +73,17 @@ class NotesViewModel
     val tags: StateFlow<List<TagCount>> =
       scoped.map { tagCounts(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
 
+    private val found =
+      combine(_query, repository.notes) { query, _ -> query }
+        .mapLatest { query -> if (query.isBlank()) null else repository.search(query) }
+
+    /** The passage found in each note, read by TalkBack after the title. */
+    val snippets: StateFlow<Map<String, String>> =
+      found.map { it?.snippets.orEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyMap())
+
     val notes: StateFlow<List<Note>> =
-      combine(scoped, _query, _sortOrder, _filters) { inScope, query, order, filters ->
-        sortNotes(filterNotes(inScope, query, filters, startOfToday(System.currentTimeMillis())), order)
+      combine(scoped, _query, _sortOrder, _filters, found) { inScope, query, order, filters, results ->
+        sortNotes(filterNotes(inScope, query, filters, startOfToday(System.currentTimeMillis()), results?.ids?.toSet()), order)
       }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
 
     fun setFilters(value: SearchFilters) {

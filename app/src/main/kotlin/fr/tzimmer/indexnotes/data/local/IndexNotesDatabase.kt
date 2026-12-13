@@ -7,7 +7,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 /** The version of the database; a migration leads to it from each earlier one. */
-const val DATABASE_VERSION = 6
+const val DATABASE_VERSION = 7
 
 /**
  * La base locale : la source de vérité de l'app, qui fonctionne entièrement hors ligne.
@@ -26,6 +26,10 @@ abstract class IndexNotesDatabase : RoomDatabase() {
   abstract fun noteVersionDao(): NoteVersionDao
 
   abstract fun syncStateDao(): SyncStateDao
+
+  abstract fun searchDao(): SearchDao
+
+  abstract fun searchDao(): SearchDao
 }
 
 /** Version 2 : les notes verrouillées. Les notes existantes restent déverrouillées. */

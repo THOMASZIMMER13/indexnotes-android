@@ -21,21 +21,25 @@ import fr.tzimmer.indexnotes.domain.TagCount
 import fr.tzimmer.indexnotes.domain.filterNotes
 import fr.tzimmer.indexnotes.domain.folderTree
 import fr.tzimmer.indexnotes.domain.matches
+import fr.tzimmer.indexnotes.domain.openTasks
 import fr.tzimmer.indexnotes.domain.sortNotes
 import fr.tzimmer.indexnotes.domain.startOfToday
 import fr.tzimmer.indexnotes.domain.tagCounts
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** L'écran principal : l'arborescence des dossiers, le compte des notes, la recherche. */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HomeViewModel
   @Inject
@@ -115,12 +119,34 @@ class HomeViewModel
     val tags: StateFlow<List<TagCount>> =
       repository.notes.map { tagCounts(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
 
+    private val found =
+      combine(_query, repository.notes) { query, _ -> query }
+        .mapLatest { query -> if (query.isBlank()) null else repository.search(query) }
+
+    /** The passage found in each note, read by TalkBack after the title. */
+    val snippets: StateFlow<Map<String, String>> =
+      found.map { it?.snippets.orEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyMap())
+
+    /** The open boxes of every note, for "Tâches et actions". */
+    val openTaskCount: StateFlow<Int> =
+      repository.notes
+        .map { notes -> openTasks(notes).sumOf { it.tasks.size } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), 0)
+
     val searchResults: StateFlow<List<Note>?> =
-      combine(_query, repository.notes, _filters) { query, notes, filters ->
+      combine(_query, repository.notes, _filters, found) { query, notes, filters, results ->
         if (query.isBlank() && filters.narrows.not()) {
           null
         } else {
-          sortNotes(filterNotes(notes, query, filters, startOfToday(System.currentTimeMillis())), SortOrder.MODIFIED)
+          val ids = results?.ids
+          val list = filterNotes(notes, query, filters, startOfToday(System.currentTimeMillis()), ids?.toSet())
+          if (ids == null) {
+            sortNotes(list, SortOrder.MODIFIED)
+          } else {
+            // the best matches first, as the index ranks them
+            val rank = ids.withIndex().associate { it.value to it.index }
+            list.sortedWith(compareByDescending<Note> { it.pinned }.thenBy { rank[it.id] ?: Int.MAX_VALUE })
+          }
         }
       }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), null)
 

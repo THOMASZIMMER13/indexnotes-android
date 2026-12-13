@@ -17,8 +17,11 @@ import fr.tzimmer.indexnotes.data.local.MIGRATION_2_3
 import fr.tzimmer.indexnotes.data.local.MIGRATION_3_4
 import fr.tzimmer.indexnotes.data.local.MIGRATION_4_5
 import fr.tzimmer.indexnotes.data.local.MIGRATION_5_6
+import fr.tzimmer.indexnotes.data.local.MIGRATION_6_7
 import fr.tzimmer.indexnotes.data.local.NoteDao
 import fr.tzimmer.indexnotes.data.local.NoteVersionDao
+import fr.tzimmer.indexnotes.data.local.SEARCH_CALLBACK
+import fr.tzimmer.indexnotes.data.local.SearchDao
 import fr.tzimmer.indexnotes.data.local.SyncStateDao
 import fr.tzimmer.indexnotes.data.local.VERSIONS_CALLBACK
 import kotlinx.coroutines.Dispatchers
@@ -37,8 +40,9 @@ object DatabaseModule {
     copyBeforeMigration(context)
     return Room
       .databaseBuilder(context, IndexNotesDatabase::class.java, NAME)
-      .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+      .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
       .addCallback(VERSIONS_CALLBACK)
+      .addCallback(SEARCH_CALLBACK)
       .setDriver(BundledSQLiteDriver())
       .setQueryCoroutineContext(Dispatchers.IO)
       .build()
@@ -55,6 +59,12 @@ object DatabaseModule {
 
   @Provides
   fun provideSyncStateDao(database: IndexNotesDatabase): SyncStateDao = database.syncStateDao()
+
+  @Provides
+  fun provideSearchDao(database: IndexNotesDatabase): SearchDao = database.searchDao()
+
+  @Provides
+  fun provideSearchDao(database: IndexNotesDatabase): SearchDao = database.searchDao()
 
   /**
    * Before a migration, the database is copied as it was (files/indexnotes-before-v6.db…): if

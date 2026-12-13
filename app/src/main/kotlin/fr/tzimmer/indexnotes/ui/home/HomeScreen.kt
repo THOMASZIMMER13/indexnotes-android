@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -137,6 +138,7 @@ fun HomeScreen(
   onOpenTrash: () -> Unit,
   onOpenLog: () -> Unit,
   onOpenSettings: () -> Unit = {},
+  onOpenTasks: () -> Unit = {},
   viewModel: HomeViewModel = hiltViewModel(),
 ) {
   val trashCount by viewModel.trashCount.collectAsStateWithLifecycle()
@@ -144,6 +146,8 @@ fun HomeScreen(
   val totalNotes by viewModel.totalNotes.collectAsStateWithLifecycle()
   val query by viewModel.query.collectAsStateWithLifecycle()
   val results by viewModel.searchResults.collectAsStateWithLifecycle()
+  val snippets by viewModel.snippets.collectAsStateWithLifecycle()
+  val openTasks by viewModel.openTaskCount.collectAsStateWithLifecycle()
   val editMode by viewModel.editMode.collectAsStateWithLifecycle()
   var dialog by remember { mutableStateOf<HomeDialog?>(null) }
   val announce = rememberAnnouncer()
@@ -325,6 +329,7 @@ fun HomeScreen(
           NoteRow(
             note = note,
             onOpen = { onOpenNote(note.id) },
+            match = snippets[note.id],
             actions =
               listOf(
                 CustomAccessibilityAction(pinLabel) {
@@ -348,6 +353,15 @@ fun HomeScreen(
           label = stringResource(R.string.all_notes),
           count = pluralStringResource(R.plurals.note_count, totalNotes, totalNotes),
           onClick = { onOpenFolder(null) },
+        )
+      }
+
+      item(key = "tasks") {
+        NavigationRow(
+          icon = { Icon(Icons.Filled.Checklist, contentDescription = null) },
+          label = stringResource(R.string.tasks_title),
+          count = pluralStringResource(R.plurals.tasks_open, openTasks, openTasks),
+          onClick = onOpenTasks,
         )
       }
 

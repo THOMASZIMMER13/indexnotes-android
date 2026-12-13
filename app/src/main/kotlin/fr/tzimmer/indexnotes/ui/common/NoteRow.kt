@@ -36,9 +36,11 @@ fun NoteRow(
   note: Note,
   onOpen: () -> Unit,
   actions: List<CustomAccessibilityAction> = emptyList(),
+  match: String? = null,
 ) {
   val title = displayTitle(note, stringResource(R.string.untitled_note))
-  val preview = excerpt(note)
+  val found = match?.let { stringResource(R.string.search_found, it) }
+  val preview = found ?: excerpt(note)
   val date = relativeDate(note.updatedAt, LocalNow.current)
   val pinnedLabel = stringResource(R.string.pinned)
   val lockedLabel = stringResource(R.string.locked)
