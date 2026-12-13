@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import fr.tzimmer.indexnotes.data.backup.BackupManager
 import fr.tzimmer.indexnotes.data.backup.ImportPlan
+import fr.tzimmer.indexnotes.data.backup.ImportSummary
+import fr.tzimmer.indexnotes.data.backup.NoteImporter
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.data.sync.DrivePermission
 import fr.tzimmer.indexnotes.data.sync.DriveSyncManager
@@ -40,6 +42,7 @@ class HomeViewModel
   constructor(
     private val repository: NotesRepository,
     private val backup: BackupManager,
+    private val importer: NoteImporter,
     private val sync: DriveSyncManager,
     syncPreferences: SyncPreferences,
   ) : ViewModel() {
@@ -62,6 +65,15 @@ class HomeViewModel
       viewModelScope.launch {
         onDone(runCatchingNonCancel { backup.import(uri) })
       }
+    }
+
+    /** Notes from other apps ([uris]: files or ZIP archives), into a new folder [folderName]. */
+    fun importNotes(
+      uris: List<Uri>,
+      folderName: String,
+      onDone: (ImportSummary?) -> Unit,
+    ) {
+      viewModelScope.launch { onDone(runCatchingNonCancel { importer.import(uris, folderName) }) }
     }
 
     private suspend fun <T> runCatchingNonCancel(block: suspend () -> T): T? =

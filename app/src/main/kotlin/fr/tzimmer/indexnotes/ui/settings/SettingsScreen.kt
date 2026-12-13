@@ -3,6 +3,9 @@ package fr.tzimmer.indexnotes.ui.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +57,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import fr.tzimmer.indexnotes.R
+import fr.tzimmer.indexnotes.data.backup.AutoBackup
+import fr.tzimmer.indexnotes.data.backup.AutoBackupState
 import fr.tzimmer.indexnotes.data.crypto.NoteVault
 import fr.tzimmer.indexnotes.data.crypto.VaultStatus
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
@@ -65,6 +70,7 @@ import fr.tzimmer.indexnotes.ui.common.TextInputDialog
 import fr.tzimmer.indexnotes.ui.common.authenticate
 import fr.tzimmer.indexnotes.ui.common.findFragmentActivity
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
+import fr.tzimmer.indexnotes.ui.common.reminderText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -82,7 +88,18 @@ class SettingsViewModel
     private val vault: NoteVault,
     private val repository: NotesRepository,
     private val sync: DriveSyncManager,
+    private val autoBackup: AutoBackup,
   ) : ViewModel() {
+    val backupState: StateFlow<AutoBackupState> = autoBackup.state
+
+    fun setBackupFolder(tree: Uri) = autoBackup.setFolder(tree)
+
+    fun setBackupEnabled(enabled: Boolean) = autoBackup.setEnabled(enabled)
+
+    fun backupNow(onDone: (String?) -> Unit) {
+      viewModelScope.launch { onDone(autoBackup.backupNow()) }
+    }
+
     private val _background = MutableStateFlow(prefs.backgroundEnabled)
     val background: StateFlow<Boolean> = _background.asStateFlow()
 
@@ -125,6 +142,9 @@ class SettingsViewModel
     }
   }
 
+/** "Documents/IndexNotes": the folder as the user knows it, from its tree address. */
+private fun folderLabel(tree: Uri): String = Uri.decode(tree.lastPathSegment.orEmpty()).substringAfter(':').ifBlank { tree.toString() }
+
 /** "A B C D, E F G H…": a code read character by character by TalkBack. */
 private fun spelled(code: String): String = code.split('-').joinToString(", ") { it.toList().joinToString(" ") }
 
@@ -145,6 +165,13 @@ fun SettingsScreen(
   var shownCode by remember { mutableStateOf<String?>(null) }
   var typingCode by remember { mutableStateOf(false) }
   var confirmCreate by remember { mutableStateOf(false) }
+  val backupState by viewModel.backupState.collectAsStateWithLifecycle()
+  val pickFolder =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+      if (tree == null) return@rememberLauncherForActivityResult
+      viewModel.setBackupFolder(tree)
+      announce(resources.getString(R.string.auto_backup_folder_set))
+    }
 
   Scaffold(
     modifier = Modifier.semantics { paneTitle = title },
@@ -229,6 +256,71 @@ fun SettingsScreen(
               },
             ) { Text(stringResource(R.string.vault_show_code)) }
           }
+        }
+      }
+
+      SectionHeader(stringResource(R.string.auto_backup_section))
+      val folder = backupState.folder
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .heightIn(min = 72.dp)
+            .toggleable(value = backupState.enabled && folder != null, enabled = folder != null, role = Role.Switch) { enabled ->
+              viewModel.setBackupEnabled(enabled)
+              announce(resources.getString(if (enabled) R.string.auto_backup_on else R.string.auto_backup_off))
+            }.padding(horizontal = 16.dp, vertical = 12.dp),
+      ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+          Text(stringResource(R.string.auto_backup_switch), style = MaterialTheme.typography.titleMedium)
+          Text(
+            stringResource(R.string.auto_backup_detail, AutoBackup.KEEP),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        Switch(checked = backupState.enabled && folder != null, onCheckedChange = null, enabled = folder != null)
+      }
+      Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+        Text(
+          if (folder == null) {
+            stringResource(R.string.auto_backup_no_folder)
+          } else {
+            stringResource(R.string.auto_backup_folder, folderLabel(folder))
+          },
+        )
+        Text(
+          backupState.lastAt?.let { stringResource(R.string.auto_backup_last, reminderText(context, it)) }
+            ?: stringResource(R.string.auto_backup_never),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(top = 4.dp),
+        )
+        backupState.lastError?.let {
+          Text(
+            stringResource(R.string.auto_backup_error, it),
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(top = 4.dp),
+          )
+        }
+        OutlinedButton(onClick = { pickFolder.launch(null) }, modifier = Modifier.padding(top = 12.dp)) {
+          Text(stringResource(if (folder == null) R.string.auto_backup_pick else R.string.auto_backup_change))
+        }
+        if (folder != null) {
+          OutlinedButton(
+            modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
+            onClick = {
+              announce(resources.getString(R.string.auto_backup_running))
+              viewModel.backupNow { error ->
+                announce(
+                  if (error == null) {
+                    resources.getString(R.string.auto_backup_done)
+                  } else {
+                    resources.getString(R.string.auto_backup_error, error)
+                  },
+                )
+              }
+            },
+          ) { Text(stringResource(R.string.auto_backup_now)) }
         }
       }
     }

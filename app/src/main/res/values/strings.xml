@@ -334,4 +334,26 @@
     <string name="action_speak">Lire à voix haute</string>
     <string name="action_stop_speaking">Arrêter la lecture</string>
     <string name="speech_unavailable">La synthèse vocale n\'est pas disponible sur ce téléphone</string>
+    <string name="auto_backup_section">Sauvegarde automatique</string>
+    <string name="auto_backup_switch">Sauvegarde ZIP chaque semaine</string>
+    <string name="auto_backup_detail">Une sauvegarde complète par semaine dans le dossier choisi. Les %1$d dernières sont gardées.</string>
+    <string name="auto_backup_on">Sauvegarde hebdomadaire activée</string>
+    <string name="auto_backup_off">Sauvegarde hebdomadaire désactivée</string>
+    <string name="auto_backup_no_folder">Aucun dossier choisi</string>
+    <string name="auto_backup_folder">Dossier : %1$s</string>
+    <string name="auto_backup_last">Dernière sauvegarde : %1$s</string>
+    <string name="auto_backup_never">Aucune sauvegarde automatique pour l\'instant</string>
+    <string name="auto_backup_error">Sauvegarde impossible : %1$s</string>
+    <string name="auto_backup_pick">Choisir le dossier de sauvegarde</string>
+    <string name="auto_backup_change">Changer de dossier</string>
+    <string name="auto_backup_folder_set">Dossier choisi : la sauvegarde hebdomadaire est activée</string>
+    <string name="auto_backup_now">Sauvegarder maintenant</string>
+    <string name="auto_backup_running">Sauvegarde en cours…</string>
+    <string name="auto_backup_done">Sauvegarde terminée</string>
+    <string name="import_notes">Importer des notes</string>
+    <string name="import_folder">Import du %1$s</string>
+    <string name="import_running">Import en cours…</string>
+    <string name="import_failed">Import impossible : fichier illisible</string>
+    <string name="import_nothing">Aucune nouvelle note. Déjà présentes : %1$d. Fichiers non lus : %2$d.</string>
+    <string name="import_done">%1$d notes importées dans « %2$s ». Déjà présentes : %3$d. Fichiers non lus : %4$d.</string>
 </resources>

@@ -8,6 +8,7 @@ import fr.tzimmer.indexnotes.data.local.NoteVersionDao
 import fr.tzimmer.indexnotes.data.local.NoteVersionEntity
 import fr.tzimmer.indexnotes.data.sync.SyncPreferences
 import fr.tzimmer.indexnotes.domain.Folder
+import fr.tzimmer.indexnotes.domain.ImportedNote
 import fr.tzimmer.indexnotes.domain.Note
 import fr.tzimmer.indexnotes.domain.conflictTitle
 import fr.tzimmer.indexnotes.domain.folderWithDescendants
@@ -153,6 +154,50 @@ class NotesRepository
 
     /** Every locked note is sent again to Drive, now encrypted. */
     suspend fun markLockedForUpload() = noteDao.markLockedDirty()
+
+    /**
+     * Notes from another app, in a new folder [folderName] with their own subfolders. A note
+     * already here (same title and text) is left out. Returns the notes added and left out.
+     */
+    suspend fun importNotes(
+      folderName: String,
+      notes: List<ImportedNote>,
+    ): Pair<Int, Int> {
+      val key = { title: String, body: String -> title.trim() to body.trim() }
+      val existing =
+        noteDao
+          .getAll()
+          .filter { it.deletedAt == null }
+          .map { key(it.title, it.body) }
+          .toSet()
+      val fresh = notes.filter { key(it.title, it.body) !in existing }.distinctBy { key(it.title, it.body) }
+      if (fresh.isEmpty()) return 0 to notes.size
+
+      val folders = mutableMapOf<List<String>, String>(emptyList<String>() to createFolder(folderName, null))
+
+      suspend fun folderOf(path: List<String>): String {
+        folders[path]?.let { return it }
+        val id = createFolder(path.last(), folderOf(path.dropLast(1)))
+        folders[path] = id
+        return id
+      }
+      for (note in fresh) {
+        val now = clock()
+        val created = note.createdAt ?: note.updatedAt ?: now
+        noteDao.upsert(
+          NoteEntity(
+            id = UUID.randomUUID().toString(),
+            folderId = folderOf(note.folderPath),
+            title = note.title.trim(),
+            body = note.body,
+            createdAt = created,
+            updatedAt = note.updatedAt ?: created,
+            pinned = note.pinned,
+          ),
+        )
+      }
+      return fresh.size to (notes.size - fresh.size)
+    }
 
     /** The earlier versions of a note, the most recent first (kept on this phone only). */
     fun observeVersions(noteId: String): Flow<List<NoteVersionEntity>> = versionDao.observe(noteId)

@@ -202,6 +202,29 @@ fun HomeScreen(
       }
     }
 
+  // notes from other apps: Markdown, text, HTML, a Google Keep Takeout, or a ZIP of them
+  val importFolder =
+    stringResource(
+      R.string.import_folder,
+      java.text.DateFormat
+        .getDateInstance(java.text.DateFormat.LONG)
+        .format(java.util.Date()),
+    )
+  val importNotes =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+      if (uris.isEmpty()) return@rememberLauncherForActivityResult
+      announce(resources.getString(R.string.import_running))
+      viewModel.importNotes(uris, importFolder) { summary ->
+        announce(
+          when {
+            summary == null -> resources.getString(R.string.import_failed)
+            summary.imported == 0 -> resources.getString(R.string.import_nothing, summary.duplicates, summary.unreadable)
+            else -> resources.getString(R.string.import_done, summary.imported, importFolder, summary.duplicates, summary.unreadable)
+          },
+        )
+      }
+    }
+
   Scaffold(
     modifier = Modifier.semantics { paneTitle = title },
     topBar = {
@@ -228,6 +251,13 @@ fun HomeScreen(
               onClick = {
                 menu = false
                 onOpenSettings()
+              },
+            )
+            DropdownMenuItem(
+              text = { Text(stringResource(R.string.import_notes)) },
+              onClick = {
+                menu = false
+                importNotes.launch(arrayOf("*/*"))
               },
             )
             DropdownMenuItem(
