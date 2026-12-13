@@ -377,70 +377,6 @@ class NotesRepository
       updateNote(noteId, note.title, body)
     }
 
-    /**
-     * The search of the index (FTS5): the words, their starts, "OR" and "-word". When nothing
-     * matches exactly, the notes close to every word (one typing mistake, two for long words).
-     * Null when the search has no word to look for, or the index can't read it: the caller then
-     * searches the plain way.
-     */
-    suspend fun search(input: String): SearchResults? {
-      val query = parseSearch(input)
-      val expression = ftsExpression(query) ?: return null
-      val exact = runCatching { searchDao.hits(exactSearch(expression)) }.getOrElse { return null }
-      if (exact.isNotEmpty()) {
-        return SearchResults(
-          ids = exact.map { it.noteId }.distinct(),
-          snippets = exact.mapNotNull { hit -> hit.snippet?.takeIf { it.isNotBlank() }?.let { hit.noteId to it } }.toMap(),
-          fuzzy = false,
-        )
-      }
-      val grams = trigramExpression(query.words) ?: return SearchResults(emptyList(), emptyMap(), fuzzy = true)
-      val candidates = runCatching { searchDao.hits(trigramSearch(grams)) }.getOrElse { return null }.map { it.noteId }.toSet()
-      val close =
-        candidates.mapNotNull { id -> noteDao.get(id) }.filter { note ->
-          val text = if (note.locked) note.title else note.title + "\n" + note.body
-          query.groups.any { group -> fuzzyMatches(text, group) }
-        }
-      return SearchResults(close.map { it.id }, emptyMap(), fuzzy = true)
-    }
-
-    /**
-     * Ticks the box of line [line] of the note, if it is still the box [text] not ticked (the
-     * note may have changed meanwhile): false otherwise.
-     */
-    suspend fun checkTask(
-      noteId: String,
-      line: Int,
-      text: String,
-    ): Boolean {
-      val note = noteDao.get(noteId) ?: return false
-      if (note.locked) return false
-      val item = checklistItems(note.body).firstOrNull { it.line == line }
-      if (item == null || item.checked || item.text != text) return false
-      updateNote(noteId, note.title, toggleChecklistItem(note.body, line))
-      return true
-    }
-
-    /** A new note holding a text received from another app; its id. */
-    suspend fun createNoteWithText(
-      title: String,
-      body: String,
-    ): String {
-      val id = createNote(folderId = null)
-      updateNote(id, title.trim(), body)
-      return id
-    }
-
-    /** Adds [text] at the end of the note, after an empty line. */
-    suspend fun appendToNote(
-      noteId: String,
-      text: String,
-    ) {
-      val note = noteDao.get(noteId) ?: return
-      val body = if (note.body.isBlank()) text else note.body.trimEnd() + "\n\n" + text
-      updateNote(noteId, note.title, body)
-    }
-
     /** Enregistre la note en quittant l'éditeur, puis l'écarte si elle est restée vide. */
     fun saveOnLeave(
       id: String,
@@ -454,16 +390,6 @@ class NotesRepository
       }
     }
   }
-
-/**
- * What the search found: [ids] best first, [snippets] the passage found per note, [fuzzy] true
- * when the notes are close to the words rather than exact.
- */
-data class SearchResults(
-  val ids: List<String>,
-  val snippets: Map<String, String>,
-  val fuzzy: Boolean,
-)
 
 /**
  * What the search found: [ids] best first, [snippets] the passage found per note, [fuzzy] true

@@ -28,8 +28,6 @@ abstract class IndexNotesDatabase : RoomDatabase() {
   abstract fun syncStateDao(): SyncStateDao
 
   abstract fun searchDao(): SearchDao
-
-  abstract fun searchDao(): SearchDao
 }
 
 /** Version 2 : les notes verrouillées. Les notes existantes restent déverrouillées. */

@@ -63,9 +63,6 @@ object DatabaseModule {
   @Provides
   fun provideSearchDao(database: IndexNotesDatabase): SearchDao = database.searchDao()
 
-  @Provides
-  fun provideSearchDao(database: IndexNotesDatabase): SearchDao = database.searchDao()
-
   /**
    * Before a migration, the database is copied as it was (files/indexnotes-before-v6.db…): if
    * anything went wrong, nothing is lost.
