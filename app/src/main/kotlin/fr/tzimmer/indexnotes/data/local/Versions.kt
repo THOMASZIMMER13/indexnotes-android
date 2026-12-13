@@ -8,7 +8,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -79,22 +80,22 @@ private val VERSION_TRIGGER =
 /** For a new installation: Room creates the table, the trigger is added here. */
 val VERSIONS_CALLBACK =
   object : RoomDatabase.Callback() {
-    override fun onCreate(db: SupportSQLiteDatabase) {
-      db.execSQL(VERSION_TRIGGER)
+    override fun onCreate(connection: SQLiteConnection) {
+      connection.execSQL(VERSION_TRIGGER)
     }
   }
 
 /** Version 5 : l'historique des versions des notes. */
 val MIGRATION_4_5 =
   object : Migration(4, 5) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-      db.execSQL(
+    override fun migrate(connection: SQLiteConnection) {
+      connection.execSQL(
         "CREATE TABLE IF NOT EXISTS `note_versions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
           "`noteId` TEXT NOT NULL, `title` TEXT NOT NULL, `body` TEXT NOT NULL, `savedAt` INTEGER NOT NULL, " +
           "`capturedAt` INTEGER NOT NULL, FOREIGN KEY(`noteId`) REFERENCES `notes`(`id`) " +
           "ON UPDATE NO ACTION ON DELETE CASCADE )",
       )
-      db.execSQL("CREATE INDEX IF NOT EXISTS `index_note_versions_noteId` ON `note_versions` (`noteId`)")
-      db.execSQL(VERSION_TRIGGER)
+      connection.execSQL("CREATE INDEX IF NOT EXISTS `index_note_versions_noteId` ON `note_versions` (`noteId`)")
+      connection.execSQL(VERSION_TRIGGER)
     }
   }

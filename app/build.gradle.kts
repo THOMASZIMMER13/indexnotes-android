@@ -101,6 +101,8 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   implementation(libs.androidx.room.ktx)
   ksp(libs.androidx.room.compiler)
+  // SQLite compilé dans l'app : FTS5 et trigrammes pour la recherche, partout la même version
+  implementation(libs.androidx.sqlite.bundled)
 
   // synchronisation Google Drive : autorisation (drive.file), API REST, JSON
   implementation(libs.play.services.auth)

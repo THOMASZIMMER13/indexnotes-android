@@ -2,6 +2,9 @@ package fr.tzimmer.indexnotes
 
 import android.content.Context
 import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
+import androidx.sqlite.use
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.tzimmer.indexnotes.data.local.IndexNotesDatabase
@@ -23,7 +26,14 @@ class VersionsTest {
   @Before
   fun open() {
     val context = ApplicationProvider.getApplicationContext<Context>()
-    db = Room.inMemoryDatabaseBuilder(context, IndexNotesDatabase::class.java).addCallback(VERSIONS_CALLBACK).build()
+    db =
+      Room
+        .inMemoryDatabaseBuilder(
+          context,
+          IndexNotesDatabase::class.java,
+        ).addCallback(VERSIONS_CALLBACK)
+        .setDriver(BundledSQLiteDriver())
+        .build()
   }
 
   @After
@@ -44,4 +54,23 @@ class VersionsTest {
       assertEquals(listOf("Pain"), versions.map { it.body })
       assertEquals(2L, versions.single().savedAt)
     }
+
+  /** The search of lot 1 needs FTS5 and its trigram tokenizer in the SQLite of the app. */
+  @Test
+  fun theBundledSqliteHasFts5AndTrigrams() {
+    BundledSQLiteDriver().open(":memory:").use { connection ->
+      connection.execSQL("CREATE VIRTUAL TABLE words USING fts5(text, tokenize = 'unicode61 remove_diacritics 2')")
+      connection.execSQL("CREATE VIRTUAL TABLE grams USING fts5(text, tokenize = 'trigram')")
+      connection.execSQL("INSERT INTO words VALUES ('Acheter du pain et des épinards')")
+      connection.execSQL("INSERT INTO grams VALUES ('courses du samedi')")
+      connection.prepare("SELECT count(*) FROM words WHERE words MATCH 'epinard*'").use {
+        it.step()
+        assertEquals(1L, it.getLong(0))
+      }
+      connection.prepare("SELECT count(*) FROM grams WHERE grams MATCH 'urse'").use {
+        it.step()
+        assertEquals(1L, it.getLong(0))
+      }
+    }
+  }
 }

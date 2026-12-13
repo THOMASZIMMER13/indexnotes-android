@@ -2,7 +2,8 @@ package fr.tzimmer.indexnotes.data.backup
 
 import android.content.Context
 import android.net.Uri
-import androidx.room.withTransaction
+import androidx.room.immediateTransaction
+import androidx.room.useWriterConnection
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
@@ -121,9 +122,11 @@ class BackupManager
         val notes = entries[NOTES]?.let { notesAdapter.fromJson(it) }.orEmpty().map { it.toEntity() }
         val plan = planImport(folderDao.getAll(), noteDao.getAll(), folders, notes)
 
-        database.withTransaction {
-          plan.folders.forEach { folderDao.upsert(it) }
-          plan.notes.forEach { noteDao.upsert(it) }
+        database.useWriterConnection { transactor ->
+          transactor.immediateTransaction {
+            plan.folders.forEach { folderDao.upsert(it) }
+            plan.notes.forEach { noteDao.upsert(it) }
+          }
         }
         plan
       }

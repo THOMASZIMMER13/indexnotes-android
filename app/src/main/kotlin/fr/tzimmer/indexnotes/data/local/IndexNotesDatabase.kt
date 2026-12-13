@@ -3,7 +3,8 @@ package fr.tzimmer.indexnotes.data.local
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 
 /** The version of the database; a migration leads to it from each earlier one. */
 const val DATABASE_VERSION = 6
@@ -30,8 +31,8 @@ abstract class IndexNotesDatabase : RoomDatabase() {
 /** Version 2 : les notes verrouillées. Les notes existantes restent déverrouillées. */
 val MIGRATION_1_2 =
   object : Migration(1, 2) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-      db.execSQL("ALTER TABLE notes ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
+    override fun migrate(connection: SQLiteConnection) {
+      connection.execSQL("ALTER TABLE notes ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
     }
   }
 
@@ -42,16 +43,16 @@ val MIGRATION_1_2 =
  */
 val MIGRATION_2_3 =
   object : Migration(2, 3) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-      db.execSQL("ALTER TABLE notes ADD COLUMN syncedUpdatedAt INTEGER")
-      db.execSQL("ALTER TABLE folders ADD COLUMN syncedUpdatedAt INTEGER")
+    override fun migrate(connection: SQLiteConnection) {
+      connection.execSQL("ALTER TABLE notes ADD COLUMN syncedUpdatedAt INTEGER")
+      connection.execSQL("ALTER TABLE folders ADD COLUMN syncedUpdatedAt INTEGER")
     }
   }
 
 /** Version 4 : le rappel d'une note. Les notes existantes n'en ont pas. */
 val MIGRATION_3_4 =
   object : Migration(3, 4) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-      db.execSQL("ALTER TABLE notes ADD COLUMN reminderAt INTEGER")
+    override fun migrate(connection: SQLiteConnection) {
+      connection.execSQL("ALTER TABLE notes ADD COLUMN reminderAt INTEGER")
     }
   }

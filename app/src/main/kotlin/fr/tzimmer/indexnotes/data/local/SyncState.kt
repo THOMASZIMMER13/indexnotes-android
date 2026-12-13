@@ -5,7 +5,8 @@ import androidx.room.Entity
 import androidx.room.Query
 import androidx.room.Upsert
 import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 
 /**
  * What the last sync of an item left, per remote store ([provider]): its file there, the SHA-256
@@ -45,8 +46,8 @@ interface SyncStateDao {
 /** Version 6 : l'état de synchronisation, séparé des notes, par lieu de stockage. */
 val MIGRATION_5_6 =
   object : Migration(5, 6) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-      db.execSQL(
+    override fun migrate(connection: SQLiteConnection) {
+      connection.execSQL(
         "CREATE TABLE IF NOT EXISTS `sync_state` (`kind` TEXT NOT NULL, `entityId` TEXT NOT NULL, " +
           "`provider` TEXT NOT NULL, `remoteId` TEXT, `contentHash` TEXT, `baseBody` TEXT, " +
           "`syncedAt` INTEGER NOT NULL, PRIMARY KEY(`kind`, `entityId`, `provider`))",

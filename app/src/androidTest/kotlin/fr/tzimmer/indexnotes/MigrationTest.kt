@@ -2,6 +2,7 @@ package fr.tzimmer.indexnotes
 
 import android.content.Context
 import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.tzimmer.indexnotes.data.local.IndexNotesDatabase
@@ -66,6 +67,7 @@ class MigrationTest {
       Room
         .databaseBuilder(context, IndexNotesDatabase::class.java, name)
         .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+        .setDriver(BundledSQLiteDriver())
         .build()
 
     runBlocking {

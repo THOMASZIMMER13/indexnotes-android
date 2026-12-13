@@ -3,6 +3,7 @@ package fr.tzimmer.indexnotes.di
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -20,6 +21,7 @@ import fr.tzimmer.indexnotes.data.local.NoteDao
 import fr.tzimmer.indexnotes.data.local.NoteVersionDao
 import fr.tzimmer.indexnotes.data.local.SyncStateDao
 import fr.tzimmer.indexnotes.data.local.VERSIONS_CALLBACK
+import kotlinx.coroutines.Dispatchers
 import java.io.File
 import javax.inject.Singleton
 
@@ -37,6 +39,8 @@ object DatabaseModule {
       .databaseBuilder(context, IndexNotesDatabase::class.java, NAME)
       .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
       .addCallback(VERSIONS_CALLBACK)
+      .setDriver(BundledSQLiteDriver())
+      .setQueryCoroutineContext(Dispatchers.IO)
       .build()
   }
 
