@@ -8,6 +8,7 @@ import fr.tzimmer.indexnotes.data.local.IndexNotesDatabase
 import fr.tzimmer.indexnotes.data.local.MIGRATION_1_2
 import fr.tzimmer.indexnotes.data.local.MIGRATION_2_3
 import fr.tzimmer.indexnotes.data.local.MIGRATION_3_4
+import fr.tzimmer.indexnotes.data.local.MIGRATION_4_5
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -63,7 +64,7 @@ class MigrationTest {
     val room =
       Room
         .databaseBuilder(context, IndexNotesDatabase::class.java, name)
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
         .build()
 
     runBlocking {

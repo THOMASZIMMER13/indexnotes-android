@@ -116,6 +116,8 @@ fun EditorScreen(
   val tags by viewModel.tags.collectAsStateWithLifecycle()
   var reminding by remember { mutableStateOf(false) }
   var tagging by remember { mutableStateOf(false) }
+  var browsingVersions by remember { mutableStateOf(false) }
+  val versions by viewModel.versions.collectAsStateWithLifecycle()
 
   // le texte avec la position du curseur (pour la puce) ; suit le texte de la note quand il
   // change ailleurs (annuler, rétablir, case cochée, synchronisation)
@@ -231,6 +233,13 @@ fun EditorScreen(
                 menu = false
                 viewModel.setPinned(pinned.not())
                 announce(resources.getString(if (pinned) R.string.note_unpinned else R.string.note_pinned))
+              },
+            )
+            DropdownMenuItem(
+              text = { Text(stringResource(R.string.versions_title)) },
+              onClick = {
+                menu = false
+                browsingVersions = true
               },
             )
             DropdownMenuItem(
@@ -464,6 +473,18 @@ fun EditorScreen(
         addingItem = false
       },
       onDismiss = { addingItem = false },
+    )
+  }
+
+  if (browsingVersions) {
+    VersionsDialog(
+      versions = versions,
+      onRestore = { version ->
+        viewModel.restore(version)
+        announce(resources.getString(R.string.version_restored, reminderText(context, version.savedAt)))
+        browsingVersions = false
+      },
+      onDismiss = { browsingVersions = false },
     )
   }
 

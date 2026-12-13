@@ -315,4 +315,10 @@
         <item quantity="many">%d notes verrouillées attendent le chiffrement</item>
         <item quantity="other">%d notes verrouillées attendent le chiffrement</item>
     </plurals>
+    <string name="versions_title">Versions précédentes</string>
+    <string name="versions_none">Aucune version précédente pour l\'instant. Une version est gardée avant chaque séance de modification (20 au plus, 90 jours), sur ce téléphone seulement.</string>
+    <string name="version_label">Version du %1$s</string>
+    <string name="version_restore">Restaurer</string>
+    <string name="version_restore_of">Restaurer la version du %1$s</string>
+    <string name="version_restored">Version du %1$s restaurée. « Annuler » revient au texte d\'avant.</string>
 </resources>

@@ -4,6 +4,8 @@ import fr.tzimmer.indexnotes.data.local.FolderDao
 import fr.tzimmer.indexnotes.data.local.FolderEntity
 import fr.tzimmer.indexnotes.data.local.NoteDao
 import fr.tzimmer.indexnotes.data.local.NoteEntity
+import fr.tzimmer.indexnotes.data.local.NoteVersionDao
+import fr.tzimmer.indexnotes.data.local.NoteVersionEntity
 import fr.tzimmer.indexnotes.data.sync.SyncPreferences
 import fr.tzimmer.indexnotes.domain.Folder
 import fr.tzimmer.indexnotes.domain.Note
@@ -32,6 +34,7 @@ class NotesRepository
     private val folderDao: FolderDao,
     private val noteDao: NoteDao,
     private val syncPreferences: SyncPreferences,
+    private val versionDao: NoteVersionDao,
   ) {
     // une horloge que les tests peuvent fixer
     internal var clock: () -> Long = System::currentTimeMillis
@@ -151,6 +154,9 @@ class NotesRepository
     /** Every locked note is sent again to Drive, now encrypted. */
     suspend fun markLockedForUpload() = noteDao.markLockedDirty()
 
+    /** The earlier versions of a note, the most recent first (kept on this phone only). */
+    fun observeVersions(noteId: String): Flow<List<NoteVersionEntity>> = versionDao.observe(noteId)
+
     /** The reminder of a note ([at] null: removed), synced with the note. */
     suspend fun setReminder(
       id: String,
@@ -218,6 +224,7 @@ class NotesRepository
 
     /** Efface la note pour de bon (et son fichier sur Drive à la prochaine synchronisation). */
     suspend fun purgeNote(id: String) {
+      versionDao.deleteForNote(id)
       noteDao.delete(id)
       syncPreferences.addPendingRemoteDelete("note:$id")
     }
@@ -242,6 +249,8 @@ class NotesRepository
     /** Efface ce qui est dans « Supprimés récemment » depuis plus de 30 jours (à l'ouverture). */
     suspend fun purgeExpired() {
       val now = clock()
+      // the history of a note goes back 90 days at most
+      versionDao.deleteOlderThan(now - VERSIONS_KEPT_MS)
       noteDao.getAll().filter { note -> note.deletedAt?.let { isTrashExpired(it, now) } == true }.forEach { purgeNote(it.id) }
       folderDao.getAll().filter { folder -> folder.deletedAt?.let { isTrashExpired(it, now) } == true }.forEach { purgeFolder(it.id) }
     }
@@ -285,3 +294,5 @@ internal fun NoteEntity.toNote() =
     locked = locked,
     reminderAt = reminderAt,
   )
+
+private const val VERSIONS_KEPT_MS = 90L * 24 * 60 * 60 * 1000

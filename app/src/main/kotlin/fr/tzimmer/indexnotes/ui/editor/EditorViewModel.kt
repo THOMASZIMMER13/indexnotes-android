@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import fr.tzimmer.indexnotes.data.crypto.NoteVault
 import fr.tzimmer.indexnotes.data.crypto.VaultStatus
+import fr.tzimmer.indexnotes.data.local.NoteVersionEntity
 import fr.tzimmer.indexnotes.data.repository.NoteContent
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.domain.EditHistory
@@ -96,6 +97,13 @@ class EditorViewModel
     /** Every tag of the notes, to insert one in a tap. */
     val tags: StateFlow<List<TagCount>> =
       repository.notes.map { tagCounts(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
+    /** The earlier versions of this note. */
+    val versions: StateFlow<List<NoteVersionEntity>> =
+      repository.observeVersions(noteId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
+    /** Puts an earlier version back, as one step that "Annuler" can undo. */
+    fun restore(version: NoteVersionEntity) = change(NoteContent(version.title, version.body), step = true)
 
     /** Sets the reminder ([at] null: removed); the text being typed is not touched. */
     fun setReminder(at: Long?) {

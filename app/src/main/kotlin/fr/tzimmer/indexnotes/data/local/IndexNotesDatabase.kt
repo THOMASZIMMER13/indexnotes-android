@@ -10,14 +10,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * Google Drive n'en est qu'une copie synchronisée.
  */
 @Database(
-  entities = [FolderEntity::class, NoteEntity::class],
-  version = 4,
+  entities = [FolderEntity::class, NoteEntity::class, NoteVersionEntity::class],
+  version = 5,
   exportSchema = true,
 )
 abstract class IndexNotesDatabase : RoomDatabase() {
   abstract fun folderDao(): FolderDao
 
   abstract fun noteDao(): NoteDao
+
+  abstract fun noteVersionDao(): NoteVersionDao
 }
 
 /** Version 2 : les notes verrouillées. Les notes existantes restent déverrouillées. */
