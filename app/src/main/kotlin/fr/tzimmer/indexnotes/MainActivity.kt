@@ -48,8 +48,11 @@ class MainActivity : FragmentActivity() {
   // a keyboard shortcut (Ctrl+K, Ctrl+N…), waiting for the navigation
   private var command by mutableStateOf<Command?>(null)
 
-  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+  override fun onKeyDown(
+    keyCode: Int,
+    event: KeyEvent,
+  ): Boolean {
+    if (event.repeatCount == 0) {
       val key = event.getUnicodeChar(0).takeIf { it > 0 }?.toChar()
       val found = key?.let { commandForKey(event.isCtrlPressed, event.isShiftPressed, it) }
       if (found != null) {
@@ -57,7 +60,7 @@ class MainActivity : FragmentActivity() {
         return true
       }
     }
-    return super.dispatchKeyEvent(event)
+    return super.onKeyDown(keyCode, event)
   }
 
   // la demande d'un raccourci ou du widget, en attente d'être traitée par la navigation
