@@ -15,12 +15,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -93,6 +95,8 @@ fun BottomSearchBar(
   query: String,
   onQueryChange: (String) -> Unit,
   onNewNote: () -> Unit,
+  filtersActive: Boolean = false,
+  onFilters: (() -> Unit)? = null,
 ) {
   Surface(tonalElevation = 3.dp, modifier = Modifier.semantics { traversalIndex = 1f }) {
     Row(
@@ -120,6 +124,15 @@ fun BottomSearchBar(
         },
         modifier = Modifier.weight(1f),
       )
+      if (onFilters != null) {
+        IconButton(onClick = onFilters) {
+          Icon(
+            Icons.Filled.FilterList,
+            contentDescription = stringResource(if (filtersActive) R.string.search_filters_active else R.string.search_filters),
+            tint = if (filtersActive) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+          )
+        }
+      }
       FilledIconButton(onClick = onNewNote, modifier = Modifier.heightIn(min = 48.dp)) {
         Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.action_new_note))
       }

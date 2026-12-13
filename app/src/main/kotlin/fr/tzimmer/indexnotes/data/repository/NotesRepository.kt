@@ -148,6 +148,18 @@ class NotesRepository
 
     suspend fun deleteNote(id: String) = noteDao.moveToTrash(id, clock())
 
+    /** The reminder of a note ([at] null: removed), synced with the note. */
+    suspend fun setReminder(
+      id: String,
+      at: Long?,
+    ) = noteDao.setReminder(id, at, clock())
+
+    /** The reminder [at] has rung: it leaves the note on every device. */
+    suspend fun clearReminder(
+      id: String,
+      at: Long,
+    ) = noteDao.clearReminder(id, at, clock())
+
     /** Verrouille ou déverrouille la note (l'empreinte ou le code du téléphone pour l'ouvrir). */
     suspend fun setLocked(
       id: String,
@@ -268,4 +280,5 @@ internal fun NoteEntity.toNote() =
     pinned = pinned,
     deletedAt = deletedAt,
     locked = locked,
+    reminderAt = reminderAt,
   )

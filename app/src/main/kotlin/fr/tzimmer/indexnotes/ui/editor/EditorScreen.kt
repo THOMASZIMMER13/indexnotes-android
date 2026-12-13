@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -70,16 +71,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.tzimmer.indexnotes.R
 import fr.tzimmer.indexnotes.domain.checklistItems
 import fr.tzimmer.indexnotes.domain.fileNameFor
+import fr.tzimmer.indexnotes.domain.insertTag
 import fr.tzimmer.indexnotes.domain.toMarkdown
 import fr.tzimmer.indexnotes.domain.toPlainText
 import fr.tzimmer.indexnotes.domain.toggleBullet
 import fr.tzimmer.indexnotes.domain.wordCount
 import fr.tzimmer.indexnotes.ui.common.ConfirmDialog
 import fr.tzimmer.indexnotes.ui.common.FolderPickerDialog
+import fr.tzimmer.indexnotes.ui.common.ReminderDialog
+import fr.tzimmer.indexnotes.ui.common.TagPickerDialog
 import fr.tzimmer.indexnotes.ui.common.TextInputDialog
 import fr.tzimmer.indexnotes.ui.common.authenticate
 import fr.tzimmer.indexnotes.ui.common.findFragmentActivity
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
+import fr.tzimmer.indexnotes.ui.common.reminderAnnouncement
+import fr.tzimmer.indexnotes.ui.common.reminderText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -106,6 +112,10 @@ fun EditorScreen(
   val pinned by viewModel.pinned.collectAsStateWithLifecycle()
   val canUndo by viewModel.canUndo.collectAsStateWithLifecycle()
   val canRedo by viewModel.canRedo.collectAsStateWithLifecycle()
+  val reminderAt by viewModel.reminderAt.collectAsStateWithLifecycle()
+  val tags by viewModel.tags.collectAsStateWithLifecycle()
+  var reminding by remember { mutableStateOf(false) }
+  var tagging by remember { mutableStateOf(false) }
 
   // le texte avec la position du curseur (pour la puce) ; suit le texte de la note quand il
   // change ailleurs (annuler, rétablir, case cochée, synchronisation)
@@ -201,6 +211,13 @@ fun EditorScreen(
                 },
               )
             }
+            DropdownMenuItem(
+              text = { Text(stringResource(if (reminderAt == null) R.string.reminder_set else R.string.reminder_change)) },
+              onClick = {
+                menu = false
+                reminding = true
+              },
+            )
             if (hidden) return@DropdownMenu
             DropdownMenuItem(
               text = { Text(stringResource(if (pinned) R.string.action_unpin else R.string.action_pin)) },
@@ -263,6 +280,14 @@ fun EditorScreen(
           stringResource(if (saved) R.string.editor_saved else R.string.editor_saving),
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      reminderAt?.let { at ->
+        Text(
+          stringResource(R.string.reminder_current, reminderText(context, at)),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(bottom = 8.dp),
         )
       }
 
@@ -338,6 +363,11 @@ fun EditorScreen(
         ) {
           Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = null)
           Text(stringResource(R.string.action_bullet), modifier = Modifier.padding(start = 8.dp))
+        }
+        // une étiquette (#courses) insérée au curseur : existante en un geste, ou nouvelle
+        OutlinedButton(enabled = loaded, onClick = { tagging = true }) {
+          Icon(Icons.Filled.Tag, contentDescription = null)
+          Text(stringResource(R.string.action_tag), modifier = Modifier.padding(start = 8.dp))
         }
         IconButton(
           enabled = canUndo,
@@ -428,6 +458,32 @@ fun EditorScreen(
         addingItem = false
       },
       onDismiss = { addingItem = false },
+    )
+  }
+
+  if (tagging) {
+    TagPickerDialog(
+      tags = tags,
+      onPick = { tag ->
+        val edit = insertTag(bodyValue.text, bodyValue.selection.start, tag)
+        bodyValue = TextFieldValue(edit.text, TextRange(edit.cursor))
+        viewModel.setBodyAsStep(edit.text)
+        announce(resources.getString(R.string.tag_added, tag))
+        tagging = false
+      },
+      onDismiss = { tagging = false },
+    )
+  }
+
+  if (reminding) {
+    ReminderDialog(
+      current = reminderAt,
+      onSet = { at, allowed ->
+        viewModel.setReminder(at)
+        announce(reminderAnnouncement(context, at, allowed))
+        reminding = false
+      },
+      onDismiss = { reminding = false },
     )
   }
 

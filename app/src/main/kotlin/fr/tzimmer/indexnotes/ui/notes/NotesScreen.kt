@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -41,12 +42,16 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.tzimmer.indexnotes.R
 import fr.tzimmer.indexnotes.domain.Note
+import fr.tzimmer.indexnotes.domain.SearchFilters
 import fr.tzimmer.indexnotes.domain.SortOrder
 import fr.tzimmer.indexnotes.ui.common.BottomSearchBar
 import fr.tzimmer.indexnotes.ui.common.ConfirmDialog
 import fr.tzimmer.indexnotes.ui.common.FolderPickerDialog
 import fr.tzimmer.indexnotes.ui.common.NoteRow
+import fr.tzimmer.indexnotes.ui.common.ReminderDialog
+import fr.tzimmer.indexnotes.ui.common.SearchFiltersDialog
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
+import fr.tzimmer.indexnotes.ui.common.reminderAnnouncement
 
 /**
  * Les notes d'un dossier ou « Toutes les notes » : le tri en tête (annoncé quand il change),
@@ -68,6 +73,11 @@ fun NotesScreen(
   val resources = LocalResources.current
   var moving by remember { mutableStateOf<Note?>(null) }
   var deleting by remember { mutableStateOf<Note?>(null) }
+  var reminding by remember { mutableStateOf<Note?>(null) }
+  var filtering by remember { mutableStateOf(false) }
+  val filters by viewModel.filters.collectAsStateWithLifecycle()
+  val tags by viewModel.tags.collectAsStateWithLifecycle()
+  val context = LocalContext.current
   val title = folderName ?: stringResource(R.string.all_notes)
 
   Scaffold(
@@ -87,6 +97,8 @@ fun NotesScreen(
         query = query,
         onQueryChange = viewModel::setQuery,
         onNewNote = { viewModel.createNote(onOpenNote) },
+        filtersActive = filters != SearchFilters(),
+        onFilters = { filtering = true },
       )
     },
   ) { padding ->
@@ -108,7 +120,7 @@ fun NotesScreen(
       }
 
       // pendant une recherche : le nombre de notes trouvées, annoncé quand il change
-      if (query.isNotBlank()) {
+      if (query.isNotBlank() || filters.narrows) {
         item(key = "search_count") {
           Text(
             text =
@@ -139,6 +151,7 @@ fun NotesScreen(
       items(notes, key = { it.id }) { note ->
         val pinLabel = stringResource(if (note.pinned) R.string.action_unpin else R.string.action_pin)
         val moveLabel = stringResource(R.string.action_move)
+        val reminderLabel = stringResource(if (note.reminderAt == null) R.string.reminder_set else R.string.reminder_change)
         val deleteLabel = stringResource(R.string.action_delete)
         NoteRow(
           note = note,
@@ -148,6 +161,10 @@ fun NotesScreen(
               CustomAccessibilityAction(pinLabel) {
                 viewModel.setPinned(note.id, note.pinned.not())
                 announce(resources.getString(if (note.pinned) R.string.note_unpinned else R.string.note_pinned))
+                true
+              },
+              CustomAccessibilityAction(reminderLabel) {
+                reminding = note
                 true
               },
               CustomAccessibilityAction(moveLabel) {
@@ -176,6 +193,29 @@ fun NotesScreen(
         moving = null
       },
       onDismiss = { moving = null },
+    )
+  }
+
+  reminding?.let { note ->
+    ReminderDialog(
+      current = note.reminderAt,
+      onSet = { at, allowed ->
+        viewModel.setReminder(note.id, at)
+        announce(reminderAnnouncement(context, at, allowed))
+        reminding = null
+      },
+      onDismiss = { reminding = null },
+    )
+  }
+
+  if (filtering) {
+    SearchFiltersDialog(
+      filters = filters,
+      inFolder = viewModel.folderId != null,
+      tags = tags,
+      resultCount = notes.size,
+      onChange = viewModel::setFilters,
+      onDismiss = { filtering = false },
     )
   }
 

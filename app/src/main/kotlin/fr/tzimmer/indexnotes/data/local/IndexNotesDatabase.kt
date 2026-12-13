@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 @Database(
   entities = [FolderEntity::class, NoteEntity::class],
-  version = 3,
+  version = 4,
   exportSchema = true,
 )
 abstract class IndexNotesDatabase : RoomDatabase() {
@@ -38,5 +38,13 @@ val MIGRATION_2_3 =
     override fun migrate(db: SupportSQLiteDatabase) {
       db.execSQL("ALTER TABLE notes ADD COLUMN syncedUpdatedAt INTEGER")
       db.execSQL("ALTER TABLE folders ADD COLUMN syncedUpdatedAt INTEGER")
+    }
+  }
+
+/** Version 4 : le rappel d'une note. Les notes existantes n'en ont pas. */
+val MIGRATION_3_4 =
+  object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+      db.execSQL("ALTER TABLE notes ADD COLUMN reminderAt INTEGER")
     }
   }

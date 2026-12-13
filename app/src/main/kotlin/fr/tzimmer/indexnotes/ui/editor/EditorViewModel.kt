@@ -9,8 +9,10 @@ import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.domain.EditHistory
 import fr.tzimmer.indexnotes.domain.FolderNode
 import fr.tzimmer.indexnotes.domain.Note
+import fr.tzimmer.indexnotes.domain.TagCount
 import fr.tzimmer.indexnotes.domain.addChecklistItem
 import fr.tzimmer.indexnotes.domain.folderTree
+import fr.tzimmer.indexnotes.domain.tagCounts
 import fr.tzimmer.indexnotes.domain.toggleChecklistItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -79,6 +82,21 @@ class EditorViewModel
     /** Déverrouillée pour cette ouverture de l'éditeur (après l'empreinte). */
     val unlocked: StateFlow<Boolean> = _unlocked.asStateFlow()
 
+    private val _reminderAt = MutableStateFlow<Long?>(null)
+
+    /** The reminder of the note; null: none. */
+    val reminderAt: StateFlow<Long?> = _reminderAt.asStateFlow()
+
+    /** Every tag of the notes, to insert one in a tap. */
+    val tags: StateFlow<List<TagCount>> =
+      repository.notes.map { tagCounts(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
+    /** Sets the reminder ([at] null: removed); the text being typed is not touched. */
+    fun setReminder(at: Long?) {
+      _reminderAt.value = at
+      viewModelScope.launch { repository.setReminder(noteId, at) }
+    }
+
     val tree: StateFlow<List<FolderNode>> =
       combine(repository.folders, repository.notes) { folders, notes -> folderTree(folders, notes) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
@@ -103,6 +121,7 @@ class EditorViewModel
           _folderId.value = note.folderId
           _locked.value = note.locked
           _pinned.value = note.pinned
+          _reminderAt.value = note.reminderAt
           _isNew.value = note.title.isBlank() && note.body.isBlank()
           base = NoteContent(note.title, note.body)
         }
@@ -112,6 +131,8 @@ class EditorViewModel
         // cours de frappe, l'éditeur affiche la nouvelle version ; sinon l'enregistrement suivant
         // gardera l'autre version en copie « (conflit) »
         repository.observeNote(noteId).collect { current ->
+          // a reminder that rang, or was changed on another device
+          if (current != null) _reminderAt.value = current.reminderAt
           val content = current?.let { NoteContent(it.title, it.body) } ?: return@collect
           if (content == base || _saved.value.not()) return@collect
           base = content

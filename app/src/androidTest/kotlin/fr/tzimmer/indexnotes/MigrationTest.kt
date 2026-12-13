@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.tzimmer.indexnotes.data.local.IndexNotesDatabase
 import fr.tzimmer.indexnotes.data.local.MIGRATION_1_2
 import fr.tzimmer.indexnotes.data.local.MIGRATION_2_3
+import fr.tzimmer.indexnotes.data.local.MIGRATION_3_4
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -62,7 +63,7 @@ class MigrationTest {
     val room =
       Room
         .databaseBuilder(context, IndexNotesDatabase::class.java, name)
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
         .build()
 
     runBlocking {
@@ -71,6 +72,7 @@ class MigrationTest {
       assertEquals("f1", note.folderId)
       assertFalse(note.locked)
       assertNull(note.syncedUpdatedAt)
+      assertNull(note.reminderAt)
       assertEquals("Travail", requireNotNull(room.folderDao().get("f1")).name)
     }
     room.close()

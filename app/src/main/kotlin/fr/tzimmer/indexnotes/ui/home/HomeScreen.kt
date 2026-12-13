@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,15 +64,19 @@ import fr.tzimmer.indexnotes.R
 import fr.tzimmer.indexnotes.data.sync.DrivePermission
 import fr.tzimmer.indexnotes.data.sync.Share
 import fr.tzimmer.indexnotes.domain.FolderNode
+import fr.tzimmer.indexnotes.domain.SearchFilters
 import fr.tzimmer.indexnotes.domain.driveFileId
 import fr.tzimmer.indexnotes.domain.folderWithDescendants
 import fr.tzimmer.indexnotes.ui.common.BottomSearchBar
 import fr.tzimmer.indexnotes.ui.common.ConfirmDialog
 import fr.tzimmer.indexnotes.ui.common.FolderPickerDialog
 import fr.tzimmer.indexnotes.ui.common.NoteRow
+import fr.tzimmer.indexnotes.ui.common.SearchFiltersDialog
 import fr.tzimmer.indexnotes.ui.common.SectionHeader
+import fr.tzimmer.indexnotes.ui.common.TagChips
 import fr.tzimmer.indexnotes.ui.common.TextInputDialog
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
+import fr.tzimmer.indexnotes.ui.common.resultCountText
 import fr.tzimmer.indexnotes.ui.sync.DriveSyncCard
 
 /** Ce que l'écran demande à l'utilisateur : nom d'un dossier, confirmation, destination. */
@@ -147,6 +152,15 @@ fun HomeScreen(
   val untitled = stringResource(R.string.untitled_note)
   var menu by remember { mutableStateOf(false) }
   val shares by viewModel.shares.collectAsStateWithLifecycle()
+  val filters by viewModel.filters.collectAsStateWithLifecycle()
+  val tags by viewModel.tags.collectAsStateWithLifecycle()
+  var filtering by remember { mutableStateOf(false) }
+  // a tag was tapped: the number of notes shown is said once the list is updated
+  var announceCount by remember { mutableStateOf(false) }
+  val onTag: (String) -> Unit = { tag ->
+    viewModel.toggleTag(tag)
+    announceCount = true
+  }
   val context = LocalContext.current
   val linkInvalid = stringResource(R.string.share_bad_link)
   val openPicker: (String) -> Unit = { fileId ->
@@ -239,6 +253,8 @@ fun HomeScreen(
         query = query,
         onQueryChange = viewModel::setQuery,
         onNewNote = { viewModel.createNote(onOpenNote) },
+        filtersActive = filters != SearchFilters(),
+        onFilters = { filtering = true },
       )
     },
   ) { padding ->
@@ -251,6 +267,11 @@ fun HomeScreen(
     ) {
       val found = results
       if (found != null) {
+        if (tags.isNotEmpty()) {
+          item(key = "tag_chips_search") {
+            TagChips(tags = tags, selected = filters.tag, onToggle = onTag, modifier = Modifier.padding(top = 8.dp))
+          }
+        }
         item(key = "search_count") {
           Text(
             text =
@@ -264,7 +285,8 @@ fun HomeScreen(
               Modifier
                 .fillMaxWidth()
                 .padding(16.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite },
+                // typed words: the count is read as it changes (a tag says it on its own)
+                .semantics { if (query.isNotBlank()) liveRegion = LiveRegionMode.Polite },
           )
         }
         items(found, key = { it.id }) { note ->
@@ -320,6 +342,11 @@ fun HomeScreen(
           onDelete = { dialog = HomeDialog.Delete(node) },
           onShare = { dialog = HomeDialog.ShareFolder(node) },
         )
+      }
+
+      if (tags.isNotEmpty()) {
+        item(key = "section_tags") { SectionHeader(stringResource(R.string.section_tags)) }
+        item(key = "tag_chips") { TagChips(tags = tags, selected = filters.tag, onToggle = onTag) }
       }
 
       // comme dans Notes d'iOS : la corbeille, gardée 30 jours, après les dossiers
@@ -522,6 +549,26 @@ fun HomeScreen(
         },
         onDismiss = { dialog = null },
       )
+    }
+  }
+
+  if (filtering) {
+    SearchFiltersDialog(
+      filters = filters,
+      inFolder = false,
+      tags = tags,
+      resultCount = results?.size ?: totalNotes,
+      onChange = viewModel::setFilters,
+      onDismiss = { filtering = false },
+    )
+  }
+
+  val countText = results?.let { resultCountText(it.size) }
+  val tagRemoved = stringResource(R.string.tag_filter_removed)
+  LaunchedEffect(results) {
+    if (announceCount) {
+      announceCount = false
+      announce(countText ?: tagRemoved)
     }
   }
 }

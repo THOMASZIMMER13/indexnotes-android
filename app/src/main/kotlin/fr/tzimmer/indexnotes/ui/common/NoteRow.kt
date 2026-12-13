@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -42,10 +43,13 @@ fun NoteRow(
   val pinnedLabel = stringResource(R.string.pinned)
   val lockedLabel = stringResource(R.string.locked)
   val openLabel = stringResource(R.string.action_open)
+  val context = LocalContext.current
+  val reminder = note.reminderAt?.let { stringResource(R.string.reminder_short, reminderText(context, it)) }
   val description =
     stringResource(R.string.note_a11y, title, date, preview).trimEnd(',', ' ') +
       (if (note.pinned) ", $pinnedLabel" else "") +
-      (if (note.locked) ", $lockedLabel" else "")
+      (if (note.locked) ", $lockedLabel" else "") +
+      (reminder?.let { ", $it" } ?: "")
 
   Column(
     modifier =
@@ -70,7 +74,7 @@ fun NoteRow(
       overflow = TextOverflow.Ellipsis,
     )
     Text(
-      text = if (preview.isEmpty()) date else "$date · $preview",
+      text = listOfNotNull(date, reminder, preview.ifEmpty { null }).joinToString(" · "),
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       maxLines = 2,

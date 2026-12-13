@@ -7,10 +7,16 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.domain.FolderNode
 import fr.tzimmer.indexnotes.domain.Note
+import fr.tzimmer.indexnotes.domain.SearchFilters
 import fr.tzimmer.indexnotes.domain.SortOrder
+import fr.tzimmer.indexnotes.domain.TagCount
+import fr.tzimmer.indexnotes.domain.filterNotes
 import fr.tzimmer.indexnotes.domain.folderTree
+import fr.tzimmer.indexnotes.domain.folderWithDescendants
 import fr.tzimmer.indexnotes.domain.matches
 import fr.tzimmer.indexnotes.domain.sortNotes
+import fr.tzimmer.indexnotes.domain.startOfToday
+import fr.tzimmer.indexnotes.domain.tagCounts
 import fr.tzimmer.indexnotes.ui.navigation.ALL_NOTES
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,11 +51,40 @@ class NotesViewModel
       (folderId?.let { id -> repository.observeFolder(id).map { it?.name } } ?: flowOf(null))
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), null)
 
+    private val _filters = MutableStateFlow(SearchFilters())
+
+    /** The search filters (scope, pinned notes, period, tag). */
+    val filters: StateFlow<SearchFilters> = _filters.asStateFlow()
+
+    // the folder, with its subfolders when asked
+    private val scoped =
+      combine(repository.notes, repository.folders, _filters) { all, folders, filters ->
+        when {
+          folderId == null -> all
+          filters.withSubfolders -> folderWithDescendants(folderId, folders).let { ids -> all.filter { it.folderId in ids } }
+          else -> all.filter { it.folderId == folderId }
+        }
+      }
+
+    /** The tags of the notes shown, to filter on one of them. */
+    val tags: StateFlow<List<TagCount>> =
+      scoped.map { tagCounts(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
     val notes: StateFlow<List<Note>> =
-      combine(repository.notes, _query, _sortOrder) { all, query, order ->
-        val inScope = if (folderId == null) all else all.filter { it.folderId == folderId }
-        sortNotes(inScope.filter { matches(it, query) }, order)
+      combine(scoped, _query, _sortOrder, _filters) { inScope, query, order, filters ->
+        sortNotes(filterNotes(inScope, query, filters, startOfToday(System.currentTimeMillis())), order)
       }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
+    fun setFilters(value: SearchFilters) {
+      _filters.value = value
+    }
+
+    fun setReminder(
+      id: String,
+      at: Long?,
+    ) {
+      viewModelScope.launch { repository.setReminder(id, at) }
+    }
 
     /** L'arborescence, pour choisir où déplacer une note. */
     val tree: StateFlow<List<FolderNode>> =

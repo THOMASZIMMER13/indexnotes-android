@@ -3,6 +3,7 @@ package fr.tzimmer.indexnotes
 import android.app.Application
 import androidx.glance.appwidget.updateAll
 import dagger.hilt.android.HiltAndroidApp
+import fr.tzimmer.indexnotes.data.reminders.ReminderScheduler
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.data.sync.BackgroundSyncWorker
 import fr.tzimmer.indexnotes.data.sync.DriveSyncManager
@@ -30,6 +31,8 @@ class IndexNotesApp : Application() {
 
   @Inject lateinit var syncPreferences: SyncPreferences
 
+  @Inject lateinit var reminders: ReminderScheduler
+
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   override fun onCreate() {
@@ -47,6 +50,14 @@ class IndexNotesApp : Application() {
         .distinctUntilChanged()
         .drop(1)
         .collect { runCatching { NotesWidget().updateAll(this@IndexNotesApp) } }
+    }
+
+    // les rappels : les alarmes suivent les notes, y compris celles reçues d'un autre appareil
+    scope.launch {
+      repository.notes
+        .map { notes -> notes.mapNotNull { note -> note.reminderAt?.let { note.id to it } }.toMap() }
+        .distinctUntilChanged()
+        .collect { reminders.reconcile(it) }
     }
   }
 

@@ -22,6 +22,7 @@ data class Note(
   val pinned: Boolean = false,
   val deletedAt: Long? = null,
   val locked: Boolean = false,
+  val reminderAt: Long? = null,
 )
 
 /**

@@ -11,6 +11,7 @@ import fr.tzimmer.indexnotes.data.local.FolderDao
 import fr.tzimmer.indexnotes.data.local.IndexNotesDatabase
 import fr.tzimmer.indexnotes.data.local.MIGRATION_1_2
 import fr.tzimmer.indexnotes.data.local.MIGRATION_2_3
+import fr.tzimmer.indexnotes.data.local.MIGRATION_3_4
 import fr.tzimmer.indexnotes.data.local.NoteDao
 import javax.inject.Singleton
 
@@ -25,7 +26,7 @@ object DatabaseModule {
   ): IndexNotesDatabase =
     Room
       .databaseBuilder(context, IndexNotesDatabase::class.java, "indexnotes.db")
-      .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+      .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
       .build()
 
   @Provides

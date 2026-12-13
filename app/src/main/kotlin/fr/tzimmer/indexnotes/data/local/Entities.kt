@@ -61,4 +61,6 @@ data class NoteEntity(
   val locked: Boolean = false,
   // la version (updatedAt) connue de Drive à la dernière synchronisation ; null : jamais synchronisée
   val syncedUpdatedAt: Long? = null,
+  // le rappel : le moment où la notification doit s'afficher ; null : aucun
+  val reminderAt: Long? = null,
 )

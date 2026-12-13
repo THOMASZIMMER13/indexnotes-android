@@ -13,10 +13,15 @@ import fr.tzimmer.indexnotes.data.sync.Share
 import fr.tzimmer.indexnotes.data.sync.SyncPreferences
 import fr.tzimmer.indexnotes.domain.FolderNode
 import fr.tzimmer.indexnotes.domain.Note
+import fr.tzimmer.indexnotes.domain.SearchFilters
 import fr.tzimmer.indexnotes.domain.SortOrder
+import fr.tzimmer.indexnotes.domain.TagCount
+import fr.tzimmer.indexnotes.domain.filterNotes
 import fr.tzimmer.indexnotes.domain.folderTree
 import fr.tzimmer.indexnotes.domain.matches
 import fr.tzimmer.indexnotes.domain.sortNotes
+import fr.tzimmer.indexnotes.domain.startOfToday
+import fr.tzimmer.indexnotes.domain.tagCounts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -89,10 +94,32 @@ class HomeViewModel
       repository.notes.map { it.size }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), 0)
 
     /** Les notes trouvées (titre et texte), null sans recherche. */
+    private val _filters = MutableStateFlow(SearchFilters())
+
+    /** The search filters; the tag is also chosen with the tags of the home screen. */
+    val filters: StateFlow<SearchFilters> = _filters.asStateFlow()
+
+    /** Every tag of the notes, with its number of notes. */
+    val tags: StateFlow<List<TagCount>> =
+      repository.notes.map { tagCounts(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
     val searchResults: StateFlow<List<Note>?> =
-      combine(_query, repository.notes) { query, notes ->
-        if (query.isBlank()) null else sortNotes(notes.filter { matches(it, query) }, SortOrder.MODIFIED)
+      combine(_query, repository.notes, _filters) { query, notes, filters ->
+        if (query.isBlank() && filters.narrows.not()) {
+          null
+        } else {
+          sortNotes(filterNotes(notes, query, filters, startOfToday(System.currentTimeMillis())), SortOrder.MODIFIED)
+        }
       }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), null)
+
+    fun setFilters(value: SearchFilters) {
+      _filters.value = value
+    }
+
+    /** Selects the tag [tag] as a filter, or removes it if it was selected. */
+    fun toggleTag(tag: String) {
+      _filters.value = _filters.value.let { it.copy(tag = if (it.tag == tag) null else tag) }
+    }
 
     fun setQuery(value: String) {
       _query.value = value

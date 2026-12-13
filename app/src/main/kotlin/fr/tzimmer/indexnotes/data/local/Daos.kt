@@ -87,6 +87,22 @@ interface NoteDao {
     at: Long,
   )
 
+  /** Only the reminder changes: a text being typed in the editor is never overwritten. */
+  @Query("UPDATE notes SET reminderAt = :at, updatedAt = :now, dirty = 1 WHERE id = :id")
+  suspend fun setReminder(
+    id: String,
+    at: Long?,
+    now: Long,
+  )
+
+  /** The reminder [at] has rung: removed, unless it was changed meanwhile. */
+  @Query("UPDATE notes SET reminderAt = NULL, updatedAt = :now, dirty = 1 WHERE id = :id AND reminderAt = :at")
+  suspend fun clearReminder(
+    id: String,
+    at: Long,
+    now: Long,
+  )
+
   @Query("DELETE FROM notes WHERE id = :id")
   suspend fun delete(id: String)
 
