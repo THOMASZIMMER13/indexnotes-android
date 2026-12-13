@@ -10,6 +10,9 @@ data class ImportedNote(
   val pinned: Boolean = false,
 )
 
+// the invisible mark some editors put at the start of a file
+private val BOM = Char(0xFEFF).toString()
+
 private val FRONT_MATTER = Regex("""\A---\n.*?\n---\n""", RegexOption.DOT_MATCHES_ALL)
 private val FIRST_HEADING = Regex("""^#\s+(.+)$""")
 
@@ -27,7 +30,7 @@ fun markdownToNote(
 ): ImportedNote {
   val parts = pathParts(path)
   val fileTitle = parts.lastOrNull().orEmpty().substringBeforeLast('.')
-  val text = FRONT_MATTER.replace(content.removePrefix("").replace("\r\n", "\n"), "")
+  val text = FRONT_MATTER.replace(content.removePrefix(BOM).replace("\r\n", "\n"), "")
   val lines = text.lines()
   val first = lines.indexOfFirst { it.isNotBlank() }
   val heading = lines.getOrNull(first)?.let { FIRST_HEADING.matchEntire(it.trim()) }

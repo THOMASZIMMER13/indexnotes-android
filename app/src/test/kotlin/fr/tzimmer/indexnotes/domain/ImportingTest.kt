@@ -7,7 +7,7 @@ class ImportingTest {
   @Test
   fun `a markdown file takes its opening heading as title, or its file name`() {
     val withHeading = markdownToNote("Coffre/Travail/projet.md", "---\ntags: [a]\n---\n\n# Projet X\n\nPremière ligne\n")
-    val withoutHeading = markdownToNote("Idées.txt", "﻿Une idée\r\nUne autre")
+    val withoutHeading = markdownToNote("Idées.txt", "${Char(0xFEFF)}Une idée\r\nUne autre")
 
     assertEquals(ImportedNote(listOf("Coffre", "Travail"), "Projet X", "Première ligne"), withHeading)
     assertEquals(ImportedNote(emptyList(), "Idées", "Une idée\nUne autre"), withoutHeading)
