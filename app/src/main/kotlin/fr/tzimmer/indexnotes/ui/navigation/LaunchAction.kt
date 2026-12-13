@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import fr.tzimmer.indexnotes.MainActivity
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
+import fr.tzimmer.indexnotes.data.sync.DriveSyncManager
+import fr.tzimmer.indexnotes.domain.driveFileId
 import javax.inject.Inject
 
 /** Ce que demande un raccourci ou le widget en ouvrant l'app. */
@@ -19,6 +21,11 @@ sealed interface LaunchAction {
     val noteId: String,
   ) : LaunchAction
 
+  /** Back from the Google picker: open the shared folder of this file. */
+  data class JoinShare(
+    val fileId: String,
+  ) : LaunchAction
+
   companion object {
     const val ACTION_NEW_NOTE = "fr.tzimmer.indexnotes.NEW_NOTE"
     const val ACTION_OPEN_NOTE = "fr.tzimmer.indexnotes.OPEN_NOTE"
@@ -27,9 +34,25 @@ sealed interface LaunchAction {
     /** La demande portée par l'intention qui ouvre l'app (aucune pour une ouverture normale). */
     fun from(intent: Intent?): LaunchAction? =
       when (intent?.action) {
-        ACTION_NEW_NOTE -> NewNote
-        ACTION_OPEN_NOTE -> intent.getStringExtra(EXTRA_NOTE_ID)?.let { OpenNote(it) }
-        else -> null
+        ACTION_NEW_NOTE -> {
+          NewNote
+        }
+
+        Intent.ACTION_VIEW -> {
+          intent.data
+            ?.takeIf { it.host == "partage" }
+            ?.getQueryParameter("file")
+            ?.let { driveFileId(it) }
+            ?.let { JoinShare(it) }
+        }
+
+        ACTION_OPEN_NOTE -> {
+          intent.getStringExtra(EXTRA_NOTE_ID)?.let { OpenNote(it) }
+        }
+
+        else -> {
+          null
+        }
       }
 
     /** L'intention « Nouvelle note », pour le raccourci et le widget. */
@@ -57,6 +80,12 @@ class LaunchViewModel
   @Inject
   constructor(
     private val repository: NotesRepository,
+    private val sync: DriveSyncManager,
   ) : ViewModel() {
+    fun joinShare(
+      fileId: String,
+      onDone: (String?, String?) -> Unit,
+    ) = sync.joinShare(fileId, onDone)
+
     suspend fun createNote(): String = repository.createNote(folderId = null)
   }

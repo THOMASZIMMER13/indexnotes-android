@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -84,6 +85,7 @@ class DriveSyncManager
     private val log: AppLog,
     private val repository: NotesRepository,
     private val announcer: Announcer,
+    private val sharedFolders: SharedFolders,
     moshi: Moshi,
   ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -160,6 +162,60 @@ class DriveSyncManager
       prefs.enabled = false
       prefs.rootFolderId = null
       _state.value = SyncState.NotConnected
+    }
+
+    /** Shares [folderId] with [email]; [onDone] receives the file id, or the error message. */
+    fun shareFolder(
+      folderId: String,
+      email: String,
+      onDone: (fileId: String?, error: String?) -> Unit,
+    ) = shareAction(onDone) { token ->
+      val root = prefs.rootFolderId ?: api.findOrCreateRootFolder(token).also { prefs.rootFolderId = it }
+      val share = sharedFolders.create(token, root, folderId)
+      api.share(token, share.fileId, email.trim())
+      share.fileId
+    }
+
+    /** Opens the shared file the Google picker just granted; [onDone] receives the folder name. */
+    fun joinShare(
+      fileId: String,
+      onDone: (name: String?, error: String?) -> Unit,
+    ) = shareAction(onDone) { token -> sharedFolders.join(token, fileId) }
+
+    /** The owner stops sharing, a guest leaves. */
+    fun endShare(
+      share: Share,
+      onDone: (String?, String?) -> Unit,
+    ) = shareAction(onDone) { token ->
+      if (share.owner) sharedFolders.stop(token, share) else sharedFolders.leave(share)
+      share.folderId
+    }
+
+    private fun shareAction(
+      onDone: (String?, String?) -> Unit,
+      block: suspend (String) -> String,
+    ) {
+      scope.launch {
+        var result: String? = null
+        var failure: String? = null
+        mutex.withLock {
+          val outcome = auth.authorize()
+          if (prefs.enabled.not() || outcome !is AuthOutcome.Token) {
+            failure = context.getString(R.string.share_needs_drive)
+          } else {
+            try {
+              result = block(outcome.value)
+            } catch (error: CancellationException) {
+              throw error
+            } catch (error: Exception) {
+              log.log("Partage : ${error.javaClass.simpleName}: ${error.message}")
+              failure = error.message ?: error.javaClass.simpleName
+            }
+          }
+        }
+        withContext(Dispatchers.Main) { onDone(result, failure) }
+        if (failure == null) sync()
+      }
     }
 
     private suspend fun enableAndSync() {
@@ -295,8 +351,11 @@ class DriveSyncManager
     private suspend fun runSync(token: String): SyncSummary {
       val root = prefs.rootFolderId ?: api.findOrCreateRootFolder(token).also { prefs.rootFolderId = it }
 
+      val files = api.listFiles(token, root)
+      // shared folders first: their items are then left out of the personal sync
+      val shared = sharedFolders.syncAll(token, files)
       val remote =
-        api.listFiles(token, root).mapNotNull { file ->
+        files.mapNotNull { file ->
           val props = file.appProperties ?: return@mapNotNull null
           val kind = props[DriveApi.PROP_KIND]?.let { kindOf(it) } ?: return@mapNotNull null
           val id = props[DriveApi.PROP_ID] ?: return@mapNotNull null
@@ -306,13 +365,13 @@ class DriveSyncManager
 
       // effacés pour de bon sur le téléphone : leur fichier part de Drive, sinon ils reviendraient
       val pending = prefs.pendingRemoteDeletes
-      val (purged, kept) = remote.partition { "${nameOf(it.kind)}:${it.id}" in pending }
+      val (purged, kept) = remote.partition { "${nameOf(it.kind)}:${it.id}" in pending || "${nameOf(it.kind)}:${it.id}" in shared }
       purged.forEach { api.delete(token, it.fileId) }
       prefs.pendingRemoteDeletes = prefs.pendingRemoteDeletes - pending
 
       val folders = folderDao.getAll().associateBy { it.id }
       val notes = noteDao.getAll().associateBy { it.id }
-      val local =
+      val everything =
         folders.values.map { LocalRecord(it.id, SyncKind.FOLDER, it.updatedAt, it.dirty, base = it.syncedUpdatedAt) } +
           notes.values.map {
             LocalRecord(
@@ -324,6 +383,7 @@ class DriveSyncManager
               base = it.syncedUpdatedAt,
             )
           }
+      val local = everything.filterNot { "${nameOf(it.kind)}:${it.id}" in shared }
 
       val plan = planSync(local, kept)
       for (action in plan) {

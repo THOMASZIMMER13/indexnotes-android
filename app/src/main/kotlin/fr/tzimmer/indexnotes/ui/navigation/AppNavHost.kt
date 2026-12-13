@@ -2,12 +2,15 @@ package fr.tzimmer.indexnotes.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalResources
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import fr.tzimmer.indexnotes.R
+import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
 import fr.tzimmer.indexnotes.ui.editor.EditorScreen
 import fr.tzimmer.indexnotes.ui.home.HomeScreen
 import fr.tzimmer.indexnotes.ui.log.LogScreen
@@ -37,13 +40,35 @@ fun AppNavHost(
   launchViewModel: LaunchViewModel = hiltViewModel(),
 ) {
   val navController = rememberNavController()
+  val announce = rememberAnnouncer()
+  val resources = LocalResources.current
 
   // un raccourci ou le widget : l'éditeur s'ouvre par-dessus l'écran principal, comme d'habitude
   LaunchedEffect(launchAction) {
     when (val action = launchAction) {
-      null -> return@LaunchedEffect
-      LaunchAction.NewNote -> navController.navigate(Routes.editor(launchViewModel.createNote()))
-      is LaunchAction.OpenNote -> navController.navigate(Routes.editor(action.noteId))
+      null -> {
+        return@LaunchedEffect
+      }
+
+      LaunchAction.NewNote -> {
+        navController.navigate(Routes.editor(launchViewModel.createNote()))
+      }
+
+      is LaunchAction.OpenNote -> {
+        navController.navigate(Routes.editor(action.noteId))
+      }
+
+      is LaunchAction.JoinShare -> {
+        launchViewModel.joinShare(action.fileId) { name, error ->
+          announce(
+            if (name != null) {
+              resources.getString(R.string.share_joined, name)
+            } else {
+              resources.getString(R.string.share_failed, error.orEmpty())
+            },
+          )
+        }
+      }
     }
     onLaunchActionHandled()
   }

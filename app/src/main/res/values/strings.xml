@@ -199,4 +199,26 @@
     <string name="restore_failed">Ce fichier n\'est pas une sauvegarde IndexNotes lisible</string>
     <string name="export_done">Note exportée</string>
     <string name="export_failed">L\'export a échoué</string>
+    <string name="action_share_folder">Partager</string>
+    <string name="share_title">Partager « %1$s »</string>
+    <string name="share_email">Adresse Gmail de la personne</string>
+    <string name="share_in_progress">Partage en cours…</string>
+    <string name="share_done">Dossier partagé avec %1$s</string>
+    <string name="share_failed">Partage impossible : %1$s</string>
+    <string name="share_needs_drive">Connectez d\'abord Google Drive</string>
+    <string name="share_nested">Ce dossier contient déjà un dossier partagé, ou en fait partie</string>
+    <string name="share_send">Envoyer l\'invitation</string>
+    <string name="share_invitation">Je partage un dossier IndexNotes avec vous. Ouvrez ce lien sur votre téléphone, IndexNotes installé : %1$s</string>
+    <string name="share_open">Ouvrir un dossier partagé</string>
+    <string name="share_link">Lien d\'invitation ou lien Google Drive</string>
+    <string name="share_bad_link">Ce lien n\'est pas reconnu</string>
+    <string name="share_joined">Dossier partagé « %1$s » ajouté</string>
+    <string name="share_by_you">partagé par vous</string>
+    <string name="share_with_you">partagé avec vous</string>
+    <string name="share_stop">Arrêter le partage</string>
+    <string name="share_stop_text">Les autres personnes ne recevront plus les changements de « %1$s ». Vous gardez le dossier.</string>
+    <string name="share_leave">Quitter le partage</string>
+    <string name="share_leave_text">« %1$s » sera retiré de ce téléphone. Le propriétaire le garde.</string>
+    <string name="share_over">Partage terminé</string>
+    <string name="share_ended">Le partage de « %1$s » a été arrêté</string>
 </resources>

@@ -7,6 +7,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import fr.tzimmer.indexnotes.data.backup.BackupManager
 import fr.tzimmer.indexnotes.data.backup.ImportPlan
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
+import fr.tzimmer.indexnotes.data.sync.DriveSyncManager
+import fr.tzimmer.indexnotes.data.sync.Share
+import fr.tzimmer.indexnotes.data.sync.SyncPreferences
 import fr.tzimmer.indexnotes.domain.FolderNode
 import fr.tzimmer.indexnotes.domain.Note
 import fr.tzimmer.indexnotes.domain.SortOrder
@@ -31,6 +34,8 @@ class HomeViewModel
   constructor(
     private val repository: NotesRepository,
     private val backup: BackupManager,
+    private val sync: DriveSyncManager,
+    syncPreferences: SyncPreferences,
   ) : ViewModel() {
     /** Écrit la sauvegarde ZIP dans [uri] ; [onDone] reçoit le nombre de notes, ou null en cas d'échec. */
     fun exportBackup(
@@ -136,6 +141,20 @@ class HomeViewModel
     fun createNote(onCreated: (String) -> Unit) {
       viewModelScope.launch { onCreated(repository.createNote(folderId = null)) }
     }
+
+    /** The shared folders, shown in their own section. */
+    val shares: StateFlow<List<Share>> = syncPreferences.sharesFlow
+
+    fun shareFolder(
+      folderId: String,
+      email: String,
+      onDone: (String?, String?) -> Unit,
+    ) = sync.shareFolder(folderId, email, onDone)
+
+    fun endShare(
+      share: Share,
+      onDone: (String?, String?) -> Unit,
+    ) = sync.endShare(share, onDone)
 
     private companion object {
       const val STOP_MS = 5_000L

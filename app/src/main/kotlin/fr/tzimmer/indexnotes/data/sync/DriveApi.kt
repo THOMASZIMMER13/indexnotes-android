@@ -116,6 +116,22 @@ class DriveApi(
     }
   }
 
+  /** A number that changes each time the file is written. */
+  suspend fun version(
+    token: String,
+    fileId: String,
+  ): String = get(token, url("drive/v3/files/$fileId").fields("version"))
+
+  /** Lets [email] read and write the file; Google sends them a message. */
+  suspend fun share(
+    token: String,
+    fileId: String,
+    email: String,
+  ) {
+    val body = """{"type":"user","role":"writer","emailAddress":"${escape(email)}"}""".toRequestBody(JSON)
+    execute(token, Request.Builder().url(url("drive/v3/files/$fileId/permissions").fields("id").build()).post(body))
+  }
+
   private fun url(path: String): HttpUrl.Builder = "$baseUrl/$path".toHttpUrl().newBuilder()
 
   private fun HttpUrl.Builder.fields(value: String) = addQueryParameter("fields", value)

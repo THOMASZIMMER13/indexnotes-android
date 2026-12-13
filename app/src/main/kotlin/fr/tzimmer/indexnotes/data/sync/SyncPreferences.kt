@@ -3,8 +3,18 @@ package fr.tzimmer.indexnotes.data.sync
 import android.content.Context
 import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** A shared folder: its Drive file, and whether this account created it. */
+data class Share(
+  val folderId: String,
+  val fileId: String,
+  val owner: Boolean,
+)
 
 /** Ce que la synchronisation retient : activée ou non, le dossier Drive, la dernière réussite. */
 @Singleton
@@ -39,7 +49,40 @@ class SyncPreferences
       pendingRemoteDeletes = pendingRemoteDeletes + key
     }
 
+    /** The shared folders of this phone. */
+    val shares: List<Share>
+      get() =
+        prefs.getStringSet(KEY_SHARES, emptySet()).orEmpty().mapNotNull { line ->
+          val parts = line.split('|')
+          if (parts.size == 3) Share(parts[0], parts[1], parts[2] == "owner") else null
+        }
+
+    private val _sharesFlow = MutableStateFlow(shares)
+    val sharesFlow: StateFlow<List<Share>> = _sharesFlow.asStateFlow()
+
+    fun putShare(share: Share) = saveShares(shares.filterNot { it.fileId == share.fileId } + share)
+
+    fun removeShare(share: Share) {
+      saveShares(shares.filterNot { it.fileId == share.fileId })
+      prefs.edit { remove(KEY_KNOWN + share.fileId) }
+    }
+
+    fun knownItems(fileId: String): Set<String> = prefs.getStringSet(KEY_KNOWN + fileId, emptySet()).orEmpty().toSet()
+
+    fun setKnownItems(
+      fileId: String,
+      keys: Set<String>,
+    ) = prefs.edit { putStringSet(KEY_KNOWN + fileId, keys) }
+
+    private fun saveShares(list: List<Share>) {
+      val lines = list.map { "${it.folderId}|${it.fileId}|${if (it.owner) "owner" else "guest"}" }.toSet()
+      prefs.edit { putStringSet(KEY_SHARES, lines) }
+      _sharesFlow.value = list
+    }
+
     private companion object {
+      const val KEY_SHARES = "shares"
+      const val KEY_KNOWN = "known_"
       const val KEY_PENDING_DELETES = "pending_remote_deletes"
       const val KEY_ENABLED = "enabled"
       const val KEY_ROOT = "root_folder_id"
