@@ -321,4 +321,17 @@
     <string name="version_restore">Restaurer</string>
     <string name="version_restore_of">Restaurer la version du %1$s</string>
     <string name="version_restored">Version du %1$s restaurée. « Annuler » revient au texte d\'avant.</string>
+    <string name="action_heading">Titre</string>
+    <string name="heading_added">Titre ajouté</string>
+    <string name="heading_removed">Titre retiré</string>
+    <string name="action_reading">Mode lecture</string>
+    <string name="action_editing">Modifier le texte</string>
+    <string name="reading_on">Mode lecture : naviguez dans la note par titres</string>
+    <string name="reading_off">Mode modification</string>
+    <string name="reading_empty">Cette note est vide.</string>
+    <string name="reading_checked">cochée</string>
+    <string name="reading_unchecked">non cochée</string>
+    <string name="action_speak">Lire à voix haute</string>
+    <string name="action_stop_speaking">Arrêter la lecture</string>
+    <string name="speech_unavailable">La synthèse vocale n\'est pas disponible sur ce téléphone</string>
 </resources>

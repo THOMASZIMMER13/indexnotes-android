@@ -22,13 +22,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.Title
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -72,9 +77,12 @@ import fr.tzimmer.indexnotes.R
 import fr.tzimmer.indexnotes.domain.checklistItems
 import fr.tzimmer.indexnotes.domain.fileNameFor
 import fr.tzimmer.indexnotes.domain.insertTag
+import fr.tzimmer.indexnotes.domain.speechChunks
+import fr.tzimmer.indexnotes.domain.textBlocks
 import fr.tzimmer.indexnotes.domain.toMarkdown
 import fr.tzimmer.indexnotes.domain.toPlainText
 import fr.tzimmer.indexnotes.domain.toggleBullet
+import fr.tzimmer.indexnotes.domain.toggleHeading
 import fr.tzimmer.indexnotes.domain.wordCount
 import fr.tzimmer.indexnotes.ui.common.ConfirmDialog
 import fr.tzimmer.indexnotes.ui.common.FolderPickerDialog
@@ -117,6 +125,11 @@ fun EditorScreen(
   var reminding by remember { mutableStateOf(false) }
   var tagging by remember { mutableStateOf(false) }
   var browsingVersions by remember { mutableStateOf(false) }
+  // the reading mode: the text as headings and lines, for TalkBack's heading navigation
+  var reading by remember { mutableStateOf(false) }
+  val speaker = rememberSpeaker()
+  val checkedWord = stringResource(R.string.reading_checked)
+  val uncheckedWord = stringResource(R.string.reading_unchecked)
   val versions by viewModel.versions.collectAsStateWithLifecycle()
 
   // le texte avec la position du curseur (pour la puce) ; suit le texte de la note quand il
@@ -384,6 +397,47 @@ fun EditorScreen(
           Icon(Icons.Filled.Tag, contentDescription = null)
           Text(stringResource(R.string.action_tag), modifier = Modifier.padding(start = 8.dp))
         }
+        // la ligne du curseur devient un titre (« # »), ou redevient une ligne ordinaire
+        OutlinedButton(
+          enabled = loaded && reading.not(),
+          onClick = {
+            val edit = toggleHeading(bodyValue.text, bodyValue.selection.start)
+            val added = edit.text.length > bodyValue.text.length
+            bodyValue = TextFieldValue(edit.text, TextRange(edit.cursor))
+            viewModel.setBodyAsStep(edit.text)
+            announce(resources.getString(if (added) R.string.heading_added else R.string.heading_removed))
+          },
+        ) {
+          Icon(Icons.Filled.Title, contentDescription = null)
+          Text(stringResource(R.string.action_heading), modifier = Modifier.padding(start = 8.dp))
+        }
+        OutlinedButton(
+          enabled = loaded,
+          onClick = {
+            reading = reading.not()
+            announce(resources.getString(if (reading) R.string.reading_on else R.string.reading_off))
+          },
+        ) {
+          Icon(if (reading) Icons.Filled.Edit else Icons.AutoMirrored.Filled.MenuBook, contentDescription = null)
+          Text(stringResource(if (reading) R.string.action_editing else R.string.action_reading), modifier = Modifier.padding(start = 8.dp))
+        }
+        OutlinedButton(
+          enabled = loaded,
+          onClick = {
+            if (speaker.speaking) {
+              speaker.stop()
+            } else {
+              val chunks = speechChunks(title, textBlocks(body), checkedWord, uncheckedWord, speaker.maxLength)
+              if (speaker.speak(chunks).not()) announce(resources.getString(R.string.speech_unavailable))
+            }
+          },
+        ) {
+          Icon(if (speaker.speaking) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null)
+          Text(
+            stringResource(if (speaker.speaking) R.string.action_stop_speaking else R.string.action_speak),
+            modifier = Modifier.padding(start = 8.dp),
+          )
+        }
         IconButton(
           enabled = canUndo,
           onClick = { if (viewModel.undo()) announce(resources.getString(R.string.undone)) },
@@ -433,21 +487,25 @@ fun EditorScreen(
         }
       }
 
-      OutlinedTextField(
-        value = bodyValue,
-        onValueChange = { value ->
-          bodyValue = value
-          viewModel.setBody(value.text)
-        },
-        enabled = loaded,
-        label = { Text(stringResource(R.string.editor_body_label)) },
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .heightIn(min = 240.dp)
-            .padding(top = 12.dp, bottom = 12.dp),
-      )
+      if (reading) {
+        ReadingView(textBlocks(body))
+      } else {
+        OutlinedTextField(
+          value = bodyValue,
+          onValueChange = { value ->
+            bodyValue = value
+            viewModel.setBody(value.text)
+          },
+          enabled = loaded,
+          label = { Text(stringResource(R.string.editor_body_label)) },
+          keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .heightIn(min = 240.dp)
+              .padding(top = 12.dp, bottom = 12.dp),
+        )
+      }
     }
   }
 
