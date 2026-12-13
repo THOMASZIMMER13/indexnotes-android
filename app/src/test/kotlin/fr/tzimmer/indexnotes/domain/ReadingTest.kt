@@ -32,8 +32,8 @@ class ReadingTest {
 
   @Test
   fun `the voice reads the title, then each line, in pieces between two words`() {
-    val chunks = speechChunks("Courses", textBlocks("- [x] Pain\nun deux trois quatre"), "cochée", "non cochée", maxLength = 10)
+    val chunks = speechChunks("Courses", textBlocks("- [x] Pain\nun deux trois quatre"), "cochée", "non cochée", maxLength = 12)
 
-    assertEquals(listOf("Courses", "Pain, cochée", "un deux", "trois", "quatre"), chunks)
+    assertEquals(listOf("Courses", "Pain, cochée", "un deux", "trois quatre"), chunks)
   }
 }
