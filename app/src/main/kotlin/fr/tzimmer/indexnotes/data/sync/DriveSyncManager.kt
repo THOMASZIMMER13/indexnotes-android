@@ -16,9 +16,11 @@ import fr.tzimmer.indexnotes.data.local.NoteDao
 import fr.tzimmer.indexnotes.data.log.AppLog
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.domain.LocalRecord
+import fr.tzimmer.indexnotes.domain.MergeFile
 import fr.tzimmer.indexnotes.domain.RemoteRecord
 import fr.tzimmer.indexnotes.domain.SyncAction
 import fr.tzimmer.indexnotes.domain.SyncKind
+import fr.tzimmer.indexnotes.domain.planRootMerge
 import fr.tzimmer.indexnotes.domain.planSync
 import fr.tzimmer.indexnotes.ui.common.Announcer
 import kotlinx.coroutines.CancellationException
@@ -170,7 +172,7 @@ class DriveSyncManager
       email: String,
       onDone: (fileId: String?, error: String?) -> Unit,
     ) = shareAction(onDone) { token ->
-      val root = prefs.rootFolderId ?: api.findOrCreateRootFolder(token).also { prefs.rootFolderId = it }
+      val root = resolveRoot(token)
       val share = sharedFolders.create(token, root, folderId)
       api.share(token, share.fileId, email.trim())
       share.fileId
@@ -191,12 +193,71 @@ class DriveSyncManager
       share.folderId
     }
 
-    private fun shareAction(
-      onDone: (String?, String?) -> Unit,
-      block: suspend (String) -> String,
+    /** The people a shared folder is shared with (its owner left out). */
+    fun listAccess(
+      share: Share,
+      onDone: (List<DrivePermission>?, String?) -> Unit,
+    ) = shareAction(onDone, syncAfter = false) { token ->
+      api.permissions(token, share.fileId).filter { it.role != "owner" }
+    }
+
+    /** Withdraws one person's access to a shared folder. */
+    fun removeAccess(
+      share: Share,
+      permissionId: String,
+      onDone: (Unit?, String?) -> Unit,
+    ) = shareAction(onDone, syncAfter = false) { token -> api.removePermission(token, share.fileId, permissionId) }
+
+    /**
+     * The background sync, under the same lock as the others. False: to try again later (no
+     * network). A failure is kept, to be said when the app is next opened.
+     */
+    suspend fun syncInBackground(): Boolean {
+      if (prefs.enabled.not()) return true
+      runSyncLocked()
+      when (val current = _state.value) {
+        is SyncState.Offline -> return false
+        is SyncState.Error -> prefs.backgroundError = current.message
+        is SyncState.NeedsConsent -> prefs.backgroundError = context.getString(R.string.sync_needs_consent)
+        else -> prefs.backgroundError = null
+      }
+      return true
+    }
+
+    /** The "IndexNotes" Drive folder: the oldest one, the others merged into it (point S6). */
+    private suspend fun resolveRoot(token: String): String {
+      val folders = api.rootFolders(token)
+      val kept = folders.firstOrNull()?.id ?: api.findOrCreateRootFolder(token)
+      for (duplicate in folders.drop(1)) mergeRoot(token, duplicate.id, kept)
+      prefs.rootFolderId = kept
+      return kept
+    }
+
+    private suspend fun mergeRoot(
+      token: String,
+      duplicateId: String,
+      keptId: String,
+    ) {
+      fun filesOf(list: List<DriveFile>) =
+        list.map { file ->
+          val props = file.appProperties.orEmpty()
+          val key = props[DriveApi.PROP_KIND]?.let { kind -> props[DriveApi.PROP_ID]?.let { "$kind:$it" } }
+          MergeFile(file.id, key, props[DriveApi.PROP_UPDATED]?.toLongOrNull() ?: 0L)
+        }
+      val plan = planRootMerge(filesOf(api.listFiles(token, keptId)), filesOf(api.listFiles(token, duplicateId)))
+      plan.move.forEach { api.move(token, it, from = duplicateId, to = keptId) }
+      plan.delete.forEach { api.delete(token, it) }
+      api.delete(token, duplicateId)
+      log.log("Google Drive : deux dossiers « IndexNotes » réunis en un (${plan.move.size} fichiers déplacés)")
+    }
+
+    private fun <T> shareAction(
+      onDone: (T?, String?) -> Unit,
+      syncAfter: Boolean = true,
+      block: suspend (String) -> T,
     ) {
       scope.launch {
-        var result: String? = null
+        var result: T? = null
         var failure: String? = null
         mutex.withLock {
           val outcome = auth.authorize()
@@ -214,7 +275,7 @@ class DriveSyncManager
           }
         }
         withContext(Dispatchers.Main) { onDone(result, failure) }
-        if (failure == null) sync()
+        if (failure == null && syncAfter) sync()
       }
     }
 
@@ -349,7 +410,7 @@ class DriveSyncManager
     )
 
     private suspend fun runSync(token: String): SyncSummary {
-      val root = prefs.rootFolderId ?: api.findOrCreateRootFolder(token).also { prefs.rootFolderId = it }
+      val root = resolveRoot(token)
 
       val files = api.listFiles(token, root)
       // shared folders first: their items are then left out of the personal sync

@@ -3,7 +3,7 @@ package fr.tzimmer.indexnotes.ui.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalResources
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -15,6 +15,7 @@ import fr.tzimmer.indexnotes.ui.editor.EditorScreen
 import fr.tzimmer.indexnotes.ui.home.HomeScreen
 import fr.tzimmer.indexnotes.ui.log.LogScreen
 import fr.tzimmer.indexnotes.ui.notes.NotesScreen
+import fr.tzimmer.indexnotes.ui.settings.SettingsScreen
 import fr.tzimmer.indexnotes.ui.trash.TrashScreen
 
 /** « all » : la liste « Toutes les notes » plutôt qu'un dossier. */
@@ -26,6 +27,7 @@ object Routes {
   const val EDITOR = "editor/{noteId}"
   const val TRASH = "trash"
   const val LOG = "log"
+  const val SETTINGS = "settings"
 
   fun notes(folderId: String?) = "notes/${folderId ?: ALL_NOTES}"
 
@@ -80,7 +82,12 @@ fun AppNavHost(
         onOpenNote = { navController.navigate(Routes.editor(it)) },
         onOpenTrash = { navController.navigate(Routes.TRASH) },
         onOpenLog = { navController.navigate(Routes.LOG) },
+        onOpenSettings = { navController.navigate(Routes.SETTINGS) },
       )
+    }
+
+    composable(Routes.SETTINGS) {
+      SettingsScreen(onBack = { navController.popBackStack() })
     }
 
     composable(Routes.LOG) {

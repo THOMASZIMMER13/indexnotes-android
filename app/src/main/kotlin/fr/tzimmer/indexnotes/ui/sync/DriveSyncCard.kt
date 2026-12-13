@@ -22,7 +22,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -128,9 +128,7 @@ fun DriveSyncCard(
           }
         }
 
-        SyncState.Syncing -> {
-          Unit
-        }
+        SyncState.Syncing -> {}
 
         else -> {
           Button(onClick = viewModel::syncNow) { Text(stringResource(R.string.sync_now)) }

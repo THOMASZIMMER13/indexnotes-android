@@ -31,17 +31,65 @@ class DriveApi(
 ) {
   private val listAdapter = moshi.adapter(DriveFileList::class.java)
   private val fileAdapter = moshi.adapter(DriveFile::class.java)
+  private val permissionsAdapter = moshi.adapter(DrivePermissionList::class.java)
 
-  /** Le dossier « IndexNotes » à la racine du Drive, créé s'il n'existe pas encore. */
-  suspend fun findOrCreateRootFolder(token: String): String {
+  /**
+   * The "IndexNotes" folders the app created at the Drive root, oldest first. There is only one,
+   * unless two phones connected for the first time at the same moment.
+   */
+  suspend fun rootFolders(token: String): List<DriveFile> {
     val query = "name = '$ROOT_NAME' and mimeType = '$FOLDER_MIME' and 'root' in parents and trashed = false"
-    val found = listAdapter.fromJson(get(token, url("drive/v3/files").addQueryParameter("q", query).fields("files(id)")))
-    found?.files?.firstOrNull()?.let { return it.id }
+    val url =
+      url("drive/v3/files")
+        .addQueryParameter("q", query)
+        .addQueryParameter("orderBy", "createdTime")
+        .fields("files(id)")
+    return listAdapter.fromJson(get(token, url))?.files.orEmpty()
+  }
 
-    val metadata = """{"name":"$ROOT_NAME","mimeType":"$FOLDER_MIME"}"""
-    val body = metadata.toRequestBody(JSON)
-    val created = execute(token, Request.Builder().url(url("drive/v3/files").fields("id").build()).post(body))
-    return requireNotNull(fileAdapter.fromJson(created)).id
+  /** The oldest "IndexNotes" folder at the Drive root, created if there is none yet. */
+  suspend fun findOrCreateRootFolder(token: String): String {
+    rootFolders(token).firstOrNull()?.let { return it.id }
+
+    val metadata =
+      """{"name":"$ROOT_NAME","mimeType":"$FOLDER_MIME","appProperties":{"$PROP_APP":"$APP_MARK","$PROP_KIND":"root"}}"""
+    val created = execute(token, Request.Builder().url(url("drive/v3/files").fields("id").build()).post(metadata.toRequestBody(JSON)))
+    val id = requireNotNull(fileAdapter.fromJson(created)).id
+    // another phone may have created one at the same moment: everywhere, the oldest wins
+    return rootFolders(token).firstOrNull()?.id ?: id
+  }
+
+  /** Moves the file [fileId] from the folder [from] to the folder [to]. */
+  suspend fun move(
+    token: String,
+    fileId: String,
+    from: String,
+    to: String,
+  ) {
+    val url =
+      url("drive/v3/files/$fileId")
+        .addQueryParameter("addParents", to)
+        .addQueryParameter("removeParents", from)
+        .fields("id")
+    execute(token, Request.Builder().url(url.build()).patch("{}".toRequestBody(JSON)))
+  }
+
+  /** Who can open the file [fileId]. */
+  suspend fun permissions(
+    token: String,
+    fileId: String,
+  ): List<DrivePermission> {
+    val url = url("drive/v3/files/$fileId/permissions").fields("permissions(id,type,role,emailAddress,displayName)")
+    return permissionsAdapter.fromJson(get(token, url))?.permissions.orEmpty()
+  }
+
+  /** Withdraws one person's access to the file [fileId]. */
+  suspend fun removePermission(
+    token: String,
+    fileId: String,
+    permissionId: String,
+  ) {
+    execute(token, Request.Builder().url(url("drive/v3/files/$fileId/permissions/$permissionId").build()).delete())
   }
 
   /** Tous les fichiers d'IndexNotes dans le dossier [parentId], page après page. */

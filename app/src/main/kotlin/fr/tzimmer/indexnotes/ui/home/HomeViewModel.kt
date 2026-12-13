@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import fr.tzimmer.indexnotes.data.backup.BackupManager
 import fr.tzimmer.indexnotes.data.backup.ImportPlan
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
+import fr.tzimmer.indexnotes.data.sync.DrivePermission
 import fr.tzimmer.indexnotes.data.sync.DriveSyncManager
 import fr.tzimmer.indexnotes.data.sync.Share
 import fr.tzimmer.indexnotes.data.sync.SyncPreferences
@@ -150,6 +151,17 @@ class HomeViewModel
       email: String,
       onDone: (String?, String?) -> Unit,
     ) = sync.shareFolder(folderId, email, onDone)
+
+    fun listAccess(
+      share: Share,
+      onDone: (List<DrivePermission>?, String?) -> Unit,
+    ) = sync.listAccess(share, onDone)
+
+    fun removeAccess(
+      share: Share,
+      permissionId: String,
+      onDone: (Unit?, String?) -> Unit,
+    ) = sync.removeAccess(share, permissionId, onDone)
 
     fun endShare(
       share: Share,

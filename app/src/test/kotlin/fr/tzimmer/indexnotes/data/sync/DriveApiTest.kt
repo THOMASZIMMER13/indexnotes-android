@@ -56,12 +56,52 @@ class DriveApiTest {
     runBlocking {
       server.enqueue(json("""{"files":[]}"""))
       server.enqueue(json("""{"id":"new-root"}"""))
+      server.enqueue(json("""{"files":[{"id":"new-root"}]}"""))
 
       assertEquals("new-root", api.findOrCreateRootFolder("token"))
       server.takeRequest()
       val create = server.takeRequest()
       assertEquals("POST", create.method)
       assertTrue(create.body!!.utf8().contains("\"name\":\"IndexNotes\""))
+    }
+
+  @Test
+  fun `the oldest root folder is adopted when two phones created one`() =
+    runBlocking {
+      server.enqueue(json("""{"files":[{"id":"oldest"},{"id":"newer"}]}"""))
+
+      assertEquals("oldest", api.findOrCreateRootFolder("token"))
+      assertEquals("createdTime", server.takeRequest().url.queryParameter("orderBy"))
+    }
+
+  @Test
+  fun `a file is moved from one folder to the other`() =
+    runBlocking {
+      server.enqueue(json("""{"id":"f1"}"""))
+
+      api.move("token", "f1", from = "dup", to = "kept")
+
+      val request = server.takeRequest()
+      assertEquals("PATCH", request.method)
+      assertEquals("kept", request.url.queryParameter("addParents"))
+      assertEquals("dup", request.url.queryParameter("removeParents"))
+    }
+
+  @Test
+  fun `the people with access are read, and one of them removed`() =
+    runBlocking {
+      server.enqueue(json("""{"permissions":[{"id":"p1","role":"owner"},{"id":"p2","role":"writer","emailAddress":"a@b.c"}]}"""))
+      server.enqueue(json("{}"))
+
+      val people = api.permissions("token", "f1")
+      api.removePermission("token", "f1", "p2")
+
+      assertEquals(listOf("p1", "p2"), people.map { it.id })
+      assertEquals("a@b.c", people[1].emailAddress)
+      server.takeRequest()
+      val delete = server.takeRequest()
+      assertEquals("DELETE", delete.method)
+      assertTrue(delete.url.encodedPath.endsWith("/files/f1/permissions/p2"))
     }
 
   @Test

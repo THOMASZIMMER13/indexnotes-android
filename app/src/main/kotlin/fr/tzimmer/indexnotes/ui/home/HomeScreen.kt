@@ -57,9 +57,10 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.tzimmer.indexnotes.R
+import fr.tzimmer.indexnotes.data.sync.DrivePermission
 import fr.tzimmer.indexnotes.data.sync.Share
 import fr.tzimmer.indexnotes.domain.FolderNode
 import fr.tzimmer.indexnotes.domain.driveFileId
@@ -105,6 +106,17 @@ private sealed interface HomeDialog {
   ) : HomeDialog
 
   data object OpenShared : HomeDialog
+
+  data class ManageAccess(
+    val share: Share,
+    val name: String,
+  ) : HomeDialog
+
+  data class RemoveAccess(
+    val share: Share,
+    val name: String,
+    val person: DrivePermission,
+  ) : HomeDialog
 }
 
 /**
@@ -119,6 +131,7 @@ fun HomeScreen(
   onOpenNote: (String) -> Unit,
   onOpenTrash: () -> Unit,
   onOpenLog: () -> Unit,
+  onOpenSettings: () -> Unit = {},
   viewModel: HomeViewModel = hiltViewModel(),
 ) {
   val trashCount by viewModel.trashCount.collectAsStateWithLifecycle()
@@ -196,6 +209,13 @@ fun HomeScreen(
             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_options))
           }
           DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+              text = { Text(stringResource(R.string.settings_title)) },
+              onClick = {
+                menu = false
+                onOpenSettings()
+              },
+            )
             DropdownMenuItem(
               text = { Text(stringResource(R.string.backup_export)) },
               onClick = {
@@ -321,6 +341,7 @@ fun HomeScreen(
           onOpen = { onOpenFolder(share.folderId) },
           onSend = { sendInvitation(share.fileId) },
           onEnd = { dialog = HomeDialog.EndShare(share, name) },
+          onManage = if (share.owner) ({ dialog = HomeDialog.ManageAccess(share, name) }) else null,
         )
       }
       item(key = "open_shared") {
@@ -335,9 +356,7 @@ fun HomeScreen(
   }
 
   when (val current = dialog) {
-    null -> {
-      Unit
-    }
+    null -> {}
 
     is HomeDialog.NewFolder -> {
       TextInputDialog(
@@ -418,6 +437,38 @@ fun HomeScreen(
           dialog = null
         },
         onDismiss = { dialog = null },
+      )
+    }
+
+    is HomeDialog.ManageAccess -> {
+      AccessDialog(
+        folderName = current.name,
+        load = { onDone -> viewModel.listAccess(current.share, onDone) },
+        onRemove = { person -> dialog = HomeDialog.RemoveAccess(current.share, current.name, person) },
+        onDismiss = { dialog = null },
+      )
+    }
+
+    is HomeDialog.RemoveAccess -> {
+      val person = personName(current.person)
+      ConfirmDialog(
+        title = stringResource(R.string.access_remove_of, person),
+        text = stringResource(R.string.access_remove_text, person, current.name),
+        confirmLabel = stringResource(R.string.access_remove),
+        onConfirm = {
+          viewModel.removeAccess(current.share, current.person.id) { _, error ->
+            announce(
+              if (error == null) {
+                resources.getString(R.string.access_removed, person)
+              } else {
+                resources.getString(R.string.share_failed, error)
+              },
+            )
+            dialog = HomeDialog.ManageAccess(current.share, current.name)
+          }
+          dialog = null
+        },
+        onDismiss = { dialog = HomeDialog.ManageAccess(current.share, current.name) },
       )
     }
 
@@ -610,6 +661,7 @@ private fun SharedRow(
   onOpen: () -> Unit,
   onSend: () -> Unit,
   onEnd: () -> Unit,
+  onManage: (() -> Unit)?,
 ) {
   var menu by remember { mutableStateOf(false) }
   val state = stringResource(if (owner) R.string.share_by_you else R.string.share_with_you)
@@ -617,6 +669,24 @@ private fun SharedRow(
   val sendLabel = stringResource(R.string.share_send)
   val endLabel = stringResource(if (owner) R.string.share_stop else R.string.share_leave)
   val moreLabel = stringResource(R.string.more_options) + " " + name
+  val manageLabel = stringResource(R.string.share_manage)
+  val actions =
+    listOfNotNull(
+      onManage?.let { manage ->
+        CustomAccessibilityAction(manageLabel) {
+          manage()
+          true
+        }
+      },
+      CustomAccessibilityAction(sendLabel) {
+        onSend()
+        true
+      },
+      CustomAccessibilityAction(endLabel) {
+        onEnd()
+        true
+      },
+    )
 
   Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
     Column(
@@ -628,17 +698,7 @@ private fun SharedRow(
           .semantics(mergeDescendants = true) {
             role = Role.Button
             contentDescription = description
-            customActions =
-              listOf(
-                CustomAccessibilityAction(sendLabel) {
-                  onSend()
-                  true
-                },
-                CustomAccessibilityAction(endLabel) {
-                  onEnd()
-                  true
-                },
-              )
+            customActions = actions
           }.padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
       Text(name, style = MaterialTheme.typography.titleMedium)
@@ -648,6 +708,15 @@ private fun SharedRow(
       Icon(Icons.Filled.MoreVert, contentDescription = moreLabel)
     }
     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+      if (onManage != null) {
+        DropdownMenuItem(
+          text = { Text(manageLabel) },
+          onClick = {
+            menu = false
+            onManage()
+          },
+        )
+      }
       DropdownMenuItem(
         text = { Text(sendLabel) },
         onClick = {

@@ -221,4 +221,29 @@
     <string name="share_leave_text">« %1$s » sera retiré de ce téléphone. Le propriétaire le garde.</string>
     <string name="share_over">Partage terminé</string>
     <string name="share_ended">Le partage de « %1$s » a été arrêté</string>
+    <string name="settings_title">Réglages</string>
+    <string name="settings_background">Synchronisation automatique en arrière-plan</string>
+    <string name="settings_background_detail">Toutes les %1$d minutes, quand le réseau est disponible, même application fermée. En pause quand la batterie est faible.</string>
+    <string name="settings_background_on">Synchronisation automatique activée</string>
+    <string name="settings_background_off">Synchronisation automatique désactivée</string>
+    <string name="sync_background_failed">La dernière synchronisation en arrière-plan a échoué : %1$s</string>
+    <string name="share_manage">Gérer les accès</string>
+    <string name="access_title">Accès à « %1$s »</string>
+    <string name="access_loading">Chargement des accès…</string>
+    <string name="access_none">Personne d\'autre n\'a accès à ce dossier.</string>
+    <string name="access_failed">Impossible de lire les accès : %1$s</string>
+    <string name="access_remove">Retirer l\'accès</string>
+    <string name="access_remove_of">Retirer l\'accès de %1$s</string>
+    <string name="access_remove_text">%1$s ne pourra plus ouvrir ni modifier « %2$s ». Ce qui est déjà sur son téléphone y reste.</string>
+    <string name="access_removed">Accès de %1$s retiré</string>
+    <string name="access_anyone">Toute personne ayant le lien</string>
+    <string name="role_writer">peut modifier</string>
+    <string name="role_reader">lecture seule</string>
+    <string name="role_commenter">peut commenter</string>
+    <string name="action_close">Fermer</string>
+    <plurals name="access_count">
+        <item quantity="one">%d personne a accès</item>
+        <item quantity="many">%d personnes ont accès</item>
+        <item quantity="other">%d personnes ont accès</item>
+    </plurals>
 </resources>

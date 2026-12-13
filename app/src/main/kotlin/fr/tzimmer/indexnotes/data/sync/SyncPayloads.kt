@@ -47,6 +47,21 @@ data class DriveFileList(
   val nextPageToken: String? = null,
 )
 
+/** Someone who can open a shared file: their name, address and role (writer, reader…). */
+@JsonClass(generateAdapter = true)
+data class DrivePermission(
+  val id: String,
+  val type: String? = null,
+  val role: String? = null,
+  val emailAddress: String? = null,
+  val displayName: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class DrivePermissionList(
+  val permissions: List<DrivePermission> = emptyList(),
+)
+
 fun FolderEntity.toPayload() = FolderPayload(id, parentId, name, createdAt, updatedAt, position, deletedAt)
 
 /** Reçu de Drive : à jour, donc plus « à synchroniser ». */

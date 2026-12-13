@@ -49,6 +49,16 @@ class SyncPreferences
       pendingRemoteDeletes = pendingRemoteDeletes + key
     }
 
+    /** The background sync every 15 minutes (on by default). */
+    var backgroundEnabled: Boolean
+      get() = prefs.getBoolean(KEY_BACKGROUND, true)
+      set(value) = prefs.edit { putBoolean(KEY_BACKGROUND, value) }
+
+    /** Why the last background sync failed, said once when the app opens; null if it worked. */
+    var backgroundError: String?
+      get() = prefs.getString(KEY_BACKGROUND_ERROR, null)
+      set(value) = prefs.edit { putString(KEY_BACKGROUND_ERROR, value) }
+
     /** The shared folders of this phone. */
     val shares: List<Share>
       get() =
@@ -82,6 +92,8 @@ class SyncPreferences
 
     private companion object {
       const val KEY_SHARES = "shares"
+      const val KEY_BACKGROUND = "background_sync"
+      const val KEY_BACKGROUND_ERROR = "background_error"
       const val KEY_KNOWN = "known_"
       const val KEY_PENDING_DELETES = "pending_remote_deletes"
       const val KEY_ENABLED = "enabled"

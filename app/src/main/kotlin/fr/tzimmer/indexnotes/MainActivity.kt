@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import dagger.hilt.android.AndroidEntryPoint
+import fr.tzimmer.indexnotes.data.sync.SyncPreferences
 import fr.tzimmer.indexnotes.ui.common.AnnouncementHost
 import fr.tzimmer.indexnotes.ui.common.Announcer
 import fr.tzimmer.indexnotes.ui.common.LocalAnnouncer
@@ -32,6 +34,8 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
   @Inject lateinit var announcer: Announcer
+
+  @Inject lateinit var syncPreferences: SyncPreferences
 
   // la demande d'un raccourci ou du widget, en attente d'être traitée par la navigation
   private var launchAction by mutableStateOf<LaunchAction?>(null)
@@ -48,6 +52,14 @@ class MainActivity : FragmentActivity() {
     enableEdgeToEdge()
     setContent {
       IndexNotesTheme {
+        LaunchedEffect(Unit) {
+          // after the first screen is read, so the message is not lost
+          delay(NOTICE_DELAY_MS)
+          syncPreferences.backgroundError?.let { reason ->
+            syncPreferences.backgroundError = null
+            announcer.announce(getString(R.string.sync_background_failed, reason))
+          }
+        }
         // l'heure, rafraîchie chaque minute, pour les dates relatives
         val now by produceState(System.currentTimeMillis()) {
           while (true) {
@@ -75,5 +87,6 @@ class MainActivity : FragmentActivity() {
 
   private companion object {
     const val MINUTE_MS = 60_000L
+    const val NOTICE_DELAY_MS = 1_500L
   }
 }

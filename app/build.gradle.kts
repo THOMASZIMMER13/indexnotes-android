@@ -93,6 +93,9 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.hilt.navigation.compose)
+  implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+  // la synchronisation en arrière-plan, toutes les 15 minutes
+  implementation(libs.androidx.work.runtime)
   implementation(libs.hilt.android)
   ksp(libs.hilt.android.compiler)
   implementation(libs.androidx.room.runtime)

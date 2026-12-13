@@ -4,7 +4,9 @@ import android.app.Application
 import androidx.glance.appwidget.updateAll
 import dagger.hilt.android.HiltAndroidApp
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
+import fr.tzimmer.indexnotes.data.sync.BackgroundSyncWorker
 import fr.tzimmer.indexnotes.data.sync.DriveSyncManager
+import fr.tzimmer.indexnotes.data.sync.SyncPreferences
 import fr.tzimmer.indexnotes.ui.widget.NotesWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,10 +28,13 @@ class IndexNotesApp : Application() {
 
   @Inject lateinit var repository: NotesRepository
 
+  @Inject lateinit var syncPreferences: SyncPreferences
+
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   override fun onCreate() {
     super.onCreate()
+    BackgroundSyncWorker.schedule(this, syncPreferences.backgroundEnabled)
     scope.launch {
       repository.purgeExpired()
       sync.start()
