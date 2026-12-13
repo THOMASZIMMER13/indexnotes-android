@@ -25,6 +25,7 @@ import fr.tzimmer.indexnotes.R
 import fr.tzimmer.indexnotes.domain.Note
 import fr.tzimmer.indexnotes.domain.displayTitle
 import fr.tzimmer.indexnotes.domain.excerpt
+import fr.tzimmer.indexnotes.domain.noteSpeech
 
 /**
  * Une note dans une liste : un seul élément pour TalkBack, lu « Titre, modifiée il y a 5
@@ -47,11 +48,16 @@ fun NoteRow(
   val openLabel = stringResource(R.string.action_open)
   val context = LocalContext.current
   val reminder = note.reminderAt?.let { stringResource(R.string.reminder_short, reminderText(context, it)) }
+  val modified = stringResource(R.string.note_modified, date)
   val description =
-    stringResource(R.string.note_a11y, title, date, preview).trimEnd(',', ' ') +
-      (if (note.pinned) ", $pinnedLabel" else "") +
-      (if (note.locked) ", $lockedLabel" else "") +
-      (reminder?.let { ", $it" } ?: "")
+    noteSpeech(
+      title = title,
+      modified = modified,
+      preview = excerpt(note),
+      found = found,
+      marks = listOfNotNull(pinnedLabel.takeIf { note.pinned }, lockedLabel.takeIf { note.locked }, reminder),
+      verbosity = LocalAccess.current.verbosity,
+    )
 
   Column(
     modifier =

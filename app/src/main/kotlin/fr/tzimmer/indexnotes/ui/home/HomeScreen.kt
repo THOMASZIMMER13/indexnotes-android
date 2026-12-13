@@ -139,6 +139,7 @@ fun HomeScreen(
   onOpenLog: () -> Unit,
   onOpenSettings: () -> Unit = {},
   onOpenTasks: () -> Unit = {},
+  onOpenPalette: () -> Unit = {},
   viewModel: HomeViewModel = hiltViewModel(),
 ) {
   val trashCount by viewModel.trashCount.collectAsStateWithLifecycle()
@@ -250,6 +251,13 @@ fun HomeScreen(
             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_options))
           }
           DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+              text = { Text(stringResource(R.string.command_palette)) },
+              onClick = {
+                menu = false
+                onOpenPalette()
+              },
+            )
             DropdownMenuItem(
               text = { Text(stringResource(R.string.settings_title)) },
               onClick = {

@@ -387,4 +387,37 @@
     <string name="share_in_append_to">Ajouter à « %1$s »</string>
     <string name="share_in_created">Note créée</string>
     <string name="share_in_appended">Ajouté à « %1$s »</string>
+    <string name="note_modified">modifiée %1$s</string>
+    <string name="command_palette">Commandes</string>
+    <string name="command_search">Chercher une commande</string>
+    <string name="command_shortcut">raccourci</string>
+    <plurals name="command_count">
+        <item quantity="one">%d commande</item>
+        <item quantity="many">%d commandes</item>
+        <item quantity="other">%d commandes</item>
+    </plurals>
+    <string name="command_new_note">Nouvelle note</string>
+    <string name="command_home">Accueil</string>
+    <string name="command_log">Journal</string>
+    <string name="block_next">Ligne suivante</string>
+    <string name="block_previous">Ligne précédente</string>
+    <string name="heading_next">Titre suivant</string>
+    <string name="heading_previous">Titre précédent</string>
+    <string name="block_end">Fin de la note</string>
+    <string name="block_start">Début de la note</string>
+    <string name="block_heading">Titre %1$d, %2$s</string>
+    <string name="speech_pause">Pause</string>
+    <string name="speech_resume">Reprendre</string>
+    <string name="speech_previous">Passage précédent</string>
+    <string name="speech_next">Passage suivant</string>
+    <string name="access_section">Accessibilité</string>
+    <string name="verbosity_title">Détail lu pour chaque note</string>
+    <string name="verbosity_detailed">Détaillé : titre, date, début du texte</string>
+    <string name="verbosity_normal">Normal : titre et date</string>
+    <string name="verbosity_brief">Bref : titre seul</string>
+    <string name="speech_rate">Vitesse de la voix</string>
+    <string name="speech_pitch">Hauteur de la voix</string>
+    <string name="speech_value">%1$s fois la normale</string>
+    <string name="speech_test">Tester la voix</string>
+    <string name="speech_sample">Voici la voix d\'IndexNotes, à cette vitesse et à cette hauteur.</string>
 </resources>

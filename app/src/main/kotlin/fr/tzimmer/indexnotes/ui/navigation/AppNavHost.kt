@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalResources
@@ -14,6 +15,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import fr.tzimmer.indexnotes.R
+import fr.tzimmer.indexnotes.domain.Command
+import fr.tzimmer.indexnotes.ui.common.CommandPalette
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
 import fr.tzimmer.indexnotes.ui.editor.EditorScreen
 import fr.tzimmer.indexnotes.ui.home.HomeScreen
@@ -23,6 +26,7 @@ import fr.tzimmer.indexnotes.ui.settings.SettingsScreen
 import fr.tzimmer.indexnotes.ui.share.ShareDialog
 import fr.tzimmer.indexnotes.ui.tasks.TasksScreen
 import fr.tzimmer.indexnotes.ui.trash.TrashScreen
+import kotlinx.coroutines.launch
 
 /** « all » : la liste « Toutes les notes » plutôt qu'un dossier. */
 const val ALL_NOTES = "all"
@@ -46,6 +50,8 @@ object Routes {
 fun AppNavHost(
   launchAction: LaunchAction? = null,
   onLaunchActionHandled: () -> Unit = {},
+  command: Command? = null,
+  onCommandHandled: () -> Unit = {},
   launchViewModel: LaunchViewModel = hiltViewModel(),
 ) {
   val navController = rememberNavController()
@@ -53,6 +59,27 @@ fun AppNavHost(
   val resources = LocalResources.current
   // text received from another app: the dialog stays until a choice is made
   var sharing by rememberSaveable { mutableStateOf<LaunchAction.Share?>(null) }
+  var palette by rememberSaveable { mutableStateOf(false) }
+  val scope = rememberCoroutineScope()
+  val run: (Command) -> Unit = { action ->
+    palette = false
+    when (action) {
+      Command.PALETTE -> palette = true
+      Command.NEW_NOTE -> scope.launch { navController.navigate(Routes.editor(launchViewModel.createNote())) }
+      Command.ALL_NOTES -> navController.navigate(Routes.notes(null))
+      Command.TASKS -> navController.navigate(Routes.TASKS)
+      Command.HOME -> navController.popBackStack(Routes.HOME, inclusive = false)
+      Command.SETTINGS -> navController.navigate(Routes.SETTINGS)
+      Command.TRASH -> navController.navigate(Routes.TRASH)
+      Command.LOG -> navController.navigate(Routes.LOG)
+    }
+    Unit
+  }
+
+  LaunchedEffect(command) {
+    command?.let(run)
+    onCommandHandled()
+  }
 
   // un raccourci ou le widget : l'éditeur s'ouvre par-dessus l'écran principal, comme d'habitude
   LaunchedEffect(launchAction) {
@@ -97,6 +124,7 @@ fun AppNavHost(
         onOpenLog = { navController.navigate(Routes.LOG) },
         onOpenSettings = { navController.navigate(Routes.SETTINGS) },
         onOpenTasks = { navController.navigate(Routes.TASKS) },
+        onOpenPalette = { palette = true },
       )
     }
 
@@ -136,6 +164,8 @@ fun AppNavHost(
       EditorScreen(onBack = { navController.popBackStack() })
     }
   }
+
+  if (palette) CommandPalette(onRun = run, onDismiss = { palette = false })
 
   sharing?.let { share ->
     ShareDialog(

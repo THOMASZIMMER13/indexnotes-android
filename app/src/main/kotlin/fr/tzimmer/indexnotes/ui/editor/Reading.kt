@@ -1,6 +1,7 @@
 package fr.tzimmer.indexnotes.ui.editor
 
 import android.content.Context
+import android.content.res.Resources
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import fr.tzimmer.indexnotes.R
 import fr.tzimmer.indexnotes.domain.BlockKind
 import fr.tzimmer.indexnotes.domain.TextBlock
+import fr.tzimmer.indexnotes.ui.common.LocalAccess
 import java.util.Locale
 
 /**
@@ -73,14 +76,37 @@ fun ReadingView(
   }
 }
 
-/** Android's text-to-speech, in French; [speaking] follows the reading. */
+/** What is said when block navigation reaches a line: "Titre 2, Travail", "Pain, non cochée"… */
+fun blockSpeech(
+  resources: Resources,
+  block: TextBlock,
+): String =
+  when (block.kind) {
+    BlockKind.HEADING -> resources.getString(R.string.block_heading, block.level, block.text)
+    BlockKind.CHECKED -> block.text + ", " + resources.getString(R.string.reading_checked)
+    BlockKind.UNCHECKED -> block.text + ", " + resources.getString(R.string.reading_unchecked)
+    BlockKind.BULLET, BlockKind.TEXT -> block.text
+  }
+
+/**
+ * Android's text-to-speech, in French. The text is read piece by piece (a line, or a part of a
+ * long line), so it can be paused and resumed where it was, or moved a piece back or forward.
+ */
 class Speaker(
   context: Context,
 ) : TextToSpeech.OnInitListener {
   private val tts = TextToSpeech(context.applicationContext, this)
   private var ready = false
+  private var chunks: List<String> = emptyList()
+
+  // the piece being read, from the engine's thread
+  @Volatile private var position = 0
 
   var speaking by mutableStateOf(false)
+    private set
+
+  /** Stopped by "Pause": "Reprendre" goes on from the piece that was being read. */
+  var paused by mutableStateOf(false)
     private set
 
   /** The longest text the engine takes at once. */
@@ -92,18 +118,21 @@ class Speaker(
     tts.language = Locale.FRANCE
     tts.setOnUtteranceProgressListener(
       object : UtteranceProgressListener() {
-        override fun onStart(utteranceId: String?) = Unit
+        override fun onStart(utteranceId: String?) {
+          utteranceId?.removePrefix(PART)?.toIntOrNull()?.let { position = it }
+        }
 
         override fun onDone(utteranceId: String?) {
-          if (utteranceId == LAST) speaking = false
+          if (utteranceId == PART + chunks.lastIndex) {
+            speaking = false
+            position = 0
+          }
         }
 
         override fun onStop(
           utteranceId: String?,
           interrupted: Boolean,
-        ) {
-          speaking = false
-        }
+        ) = Unit
 
         override fun onError(
           utteranceId: String?,
@@ -120,20 +149,53 @@ class Speaker(
     )
   }
 
-  /** Reads [chunks] one after the other; false when the voice is not available. */
+  /** The voice's speed and pitch (1: normal). */
+  fun configure(
+    rate: Float,
+    pitch: Float,
+  ) {
+    tts.setSpeechRate(rate)
+    tts.setPitch(pitch)
+  }
+
+  /** Reads [chunks] from the start; false when the voice is not available. */
   fun speak(chunks: List<String>): Boolean {
     if (ready.not() || chunks.isEmpty()) return false
-    chunks.forEachIndexed { index, chunk ->
-      val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-      tts.speak(chunk, mode, null, if (index == chunks.lastIndex) LAST else "part$index")
+    this.chunks = chunks
+    return speakFrom(0)
+  }
+
+  private fun speakFrom(index: Int): Boolean {
+    val from = index.coerceIn(0, chunks.lastIndex)
+    position = from
+    tts.stop()
+    for (i in from..chunks.lastIndex) {
+      tts.speak(chunks[i], TextToSpeech.QUEUE_ADD, null, PART + i)
     }
     speaking = true
+    paused = false
     return true
   }
+
+  /** Stops the voice, keeping the place. */
+  fun pause() {
+    if (speaking.not()) return
+    tts.stop()
+    speaking = false
+    paused = true
+  }
+
+  /** Goes on from the piece that was being read. */
+  fun resume(): Boolean = ready && chunks.isNotEmpty() && speakFrom(position)
+
+  /** The piece before ([delta] -1) or after (+1) the one being read. */
+  fun skip(delta: Int): Boolean = ready && chunks.isNotEmpty() && speakFrom(position + delta)
 
   fun stop() {
     tts.stop()
     speaking = false
+    paused = false
+    position = 0
   }
 
   fun shutdown() {
@@ -142,15 +204,17 @@ class Speaker(
   }
 
   private companion object {
-    const val LAST = "last"
+    const val PART = "part"
   }
 }
 
-/** A voice for this screen, stopped and released when the screen goes away. */
+/** A voice for this screen, with the speed and pitch of the settings; released with the screen. */
 @Composable
 fun rememberSpeaker(): Speaker {
   val context = LocalContext.current
+  val access = LocalAccess.current
   val speaker = remember { Speaker(context) }
+  SideEffect { speaker.configure(access.speechRate, access.speechPitch) }
   DisposableEffect(speaker) { onDispose { speaker.shutdown() } }
   return speaker
 }

@@ -2,6 +2,7 @@ package fr.tzimmer.indexnotes
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
@@ -18,10 +19,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import fr.tzimmer.indexnotes.data.settings.AccessPreferences
 import fr.tzimmer.indexnotes.data.sync.SyncPreferences
+import fr.tzimmer.indexnotes.domain.Command
+import fr.tzimmer.indexnotes.domain.commandForKey
 import fr.tzimmer.indexnotes.ui.common.AnnouncementHost
 import fr.tzimmer.indexnotes.ui.common.Announcer
+import fr.tzimmer.indexnotes.ui.common.LocalAccess
 import fr.tzimmer.indexnotes.ui.common.LocalAnnouncer
 import fr.tzimmer.indexnotes.ui.common.LocalNow
 import fr.tzimmer.indexnotes.ui.navigation.AppNavHost
@@ -36,6 +42,23 @@ class MainActivity : FragmentActivity() {
   @Inject lateinit var announcer: Announcer
 
   @Inject lateinit var syncPreferences: SyncPreferences
+
+  @Inject lateinit var accessPreferences: AccessPreferences
+
+  // a keyboard shortcut (Ctrl+K, Ctrl+N…), waiting for the navigation
+  private var command by mutableStateOf<Command?>(null)
+
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+      val key = event.getUnicodeChar(0).takeIf { it > 0 }?.toChar()
+      val found = key?.let { commandForKey(event.isCtrlPressed, event.isShiftPressed, it) }
+      if (found != null) {
+        command = found
+        return true
+      }
+    }
+    return super.dispatchKeyEvent(event)
+  }
 
   // la demande d'un raccourci ou du widget, en attente d'être traitée par la navigation
   private var launchAction by mutableStateOf<LaunchAction?>(null)
@@ -67,9 +90,15 @@ class MainActivity : FragmentActivity() {
             value = System.currentTimeMillis()
           }
         }
-        CompositionLocalProvider(LocalAnnouncer provides announcer, LocalNow provides now) {
+        val access by accessPreferences.settings.collectAsStateWithLifecycle()
+        CompositionLocalProvider(LocalAnnouncer provides announcer, LocalNow provides now, LocalAccess provides access) {
           Box(modifier = Modifier.fillMaxSize()) {
-            AppNavHost(launchAction = launchAction, onLaunchActionHandled = { launchAction = null })
+            AppNavHost(
+              launchAction = launchAction,
+              onLaunchActionHandled = { launchAction = null },
+              command = command,
+              onCommandHandled = { command = null },
+            )
             // les messages annoncés, au-dessus de la barre de recherche du bas
             AnnouncementHost(
               announcer = announcer,

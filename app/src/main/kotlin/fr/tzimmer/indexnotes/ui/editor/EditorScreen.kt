@@ -29,8 +29,12 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Title
@@ -58,11 +62,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -77,6 +90,7 @@ import fr.tzimmer.indexnotes.R
 import fr.tzimmer.indexnotes.domain.checklistItems
 import fr.tzimmer.indexnotes.domain.fileNameFor
 import fr.tzimmer.indexnotes.domain.insertTag
+import fr.tzimmer.indexnotes.domain.nearbyBlock
 import fr.tzimmer.indexnotes.domain.speechChunks
 import fr.tzimmer.indexnotes.domain.textBlocks
 import fr.tzimmer.indexnotes.domain.toMarkdown
@@ -147,6 +161,25 @@ fun EditorScreen(
   val resources = LocalResources.current
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  val nextBlockLabel = stringResource(R.string.block_next)
+  val previousBlockLabel = stringResource(R.string.block_previous)
+  val nextHeadingLabel = stringResource(R.string.heading_next)
+  val previousHeadingLabel = stringResource(R.string.heading_previous)
+
+  // block navigation: the cursor goes to the start of the line, and the line is said
+  fun goToBlock(
+    forward: Boolean,
+    headingsOnly: Boolean,
+  ): Boolean {
+    val stop = nearbyBlock(bodyValue.text, bodyValue.selection.start, forward, headingsOnly)
+    if (stop == null) {
+      announce(resources.getString(if (forward) R.string.block_end else R.string.block_start))
+      return false
+    }
+    bodyValue = bodyValue.copy(selection = TextRange(stop.start))
+    announce(blockSpeech(resources, stop.block))
+    return true
+  }
   var moving by remember { mutableStateOf(false) }
   var deleting by remember { mutableStateOf(false) }
   var addingItem by remember { mutableStateOf(false) }
@@ -424,7 +457,7 @@ fun EditorScreen(
         OutlinedButton(
           enabled = loaded,
           onClick = {
-            if (speaker.speaking) {
+            if (speaker.speaking || speaker.paused) {
               speaker.stop()
             } else {
               val chunks = speechChunks(title, textBlocks(body), checkedWord, uncheckedWord, speaker.maxLength)
@@ -432,11 +465,28 @@ fun EditorScreen(
             }
           },
         ) {
-          Icon(if (speaker.speaking) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null)
+          val active = speaker.speaking || speaker.paused
+          Icon(if (active) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null)
           Text(
-            stringResource(if (speaker.speaking) R.string.action_stop_speaking else R.string.action_speak),
+            stringResource(if (active) R.string.action_stop_speaking else R.string.action_speak),
             modifier = Modifier.padding(start = 8.dp),
           )
+        }
+        // while the voice reads: pause and resume, a piece back or forward
+        if (speaker.speaking || speaker.paused) {
+          OutlinedButton(onClick = { if (speaker.paused) speaker.resume() else speaker.pause() }) {
+            Icon(if (speaker.paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, contentDescription = null)
+            Text(
+              stringResource(if (speaker.paused) R.string.speech_resume else R.string.speech_pause),
+              modifier = Modifier.padding(start = 8.dp),
+            )
+          }
+          IconButton(onClick = { speaker.skip(-1) }) {
+            Icon(Icons.Filled.FastRewind, contentDescription = stringResource(R.string.speech_previous))
+          }
+          IconButton(onClick = { speaker.skip(1) }) {
+            Icon(Icons.Filled.FastForward, contentDescription = stringResource(R.string.speech_next))
+          }
         }
         IconButton(
           enabled = canUndo,
@@ -503,7 +553,25 @@ fun EditorScreen(
             Modifier
               .fillMaxWidth()
               .heightIn(min = 240.dp)
-              .padding(top = 12.dp, bottom = 12.dp),
+              .padding(top = 12.dp, bottom = 12.dp)
+              // Alt+↓ / Alt+↑: next or previous line; with Shift, heading to heading
+              .onPreviewKeyEvent { event ->
+                val down = event.key == Key.DirectionDown
+                if (event.type != KeyEventType.KeyDown || event.isAltPressed.not() || (down || event.key == Key.DirectionUp).not()) {
+                  false
+                } else {
+                  goToBlock(down, event.isShiftPressed)
+                  true
+                }
+              }.semantics {
+                customActions =
+                  listOf(
+                    CustomAccessibilityAction(nextBlockLabel) { goToBlock(true, false) },
+                    CustomAccessibilityAction(previousBlockLabel) { goToBlock(false, false) },
+                    CustomAccessibilityAction(nextHeadingLabel) { goToBlock(true, true) },
+                    CustomAccessibilityAction(previousHeadingLabel) { goToBlock(false, true) },
+                  )
+              },
         )
       }
     }
