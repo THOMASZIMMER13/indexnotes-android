@@ -8,6 +8,7 @@ import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import dagger.hilt.android.qualifiers.ApplicationContext
+import fr.tzimmer.indexnotes.data.crypto.BackupCrypto
 import fr.tzimmer.indexnotes.data.local.FolderDao
 import fr.tzimmer.indexnotes.data.local.IndexNotesDatabase
 import fr.tzimmer.indexnotes.data.local.NoteDao
@@ -21,6 +22,8 @@ import fr.tzimmer.indexnotes.domain.folderTree
 import fr.tzimmer.indexnotes.domain.toMarkdown
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -42,6 +45,11 @@ data class BackupManifest(
     const val FORMAT = 1
   }
 }
+
+/** An encrypted backup: [wrong] false when no password was given yet, true when it is wrong. */
+class BackupPasswordException(
+  val wrong: Boolean,
+) : IOException(if (wrong) "Wrong password" else "Password needed")
 
 /** Une sauvegarde illisible, ou qui ne vient pas d'IndexNotes. */
 class BackupException(
@@ -74,12 +82,13 @@ class BackupManager
     suspend fun export(
       uri: Uri,
       untitled: String,
+      password: String? = null,
     ): Int =
       withContext(Dispatchers.IO) {
         val folders = folderDao.getAll()
         val notes = noteDao.getAll()
-        val output = context.contentResolver.openOutputStream(uri) ?: throw BackupException("No output")
-        ZipOutputStream(output).use { zip ->
+        val buffer = ByteArrayOutputStream()
+        ZipOutputStream(buffer).use { zip ->
           zip.write(
             MANIFEST,
             manifestAdapter.toJson(BackupManifest(exportedAt = System.currentTimeMillis(), folders = folders.size, notes = notes.size)),
@@ -100,15 +109,30 @@ class BackupManager
             zip.write(name, toMarkdown(domain, untitled))
           }
         }
+        // with a password, the whole ZIP is encrypted (Argon2id + AES-256-GCM)
+        val bytes = if (password.isNullOrEmpty()) buffer.toByteArray() else BackupCrypto.seal(buffer.toByteArray(), password)
+        val output = context.contentResolver.openOutputStream(uri) ?: throw BackupException("No output")
+        output.use { it.write(bytes) }
         notes.size
       }
 
     /** Lit la sauvegarde [uri] et la fusionne avec le téléphone ; le bilan à annoncer. */
-    suspend fun import(uri: Uri): ImportPlan =
+    suspend fun import(
+      uri: Uri,
+      password: String? = null,
+    ): ImportPlan =
       withContext(Dispatchers.IO) {
-        val input = context.contentResolver.openInputStream(uri) ?: throw BackupException("No input")
+        val raw =
+          context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw BackupException("No input")
+        val bytes =
+          if (BackupCrypto.isEncrypted(raw)) {
+            if (password.isNullOrEmpty()) throw BackupPasswordException(wrong = false)
+            BackupCrypto.open(raw, password) ?: throw BackupPasswordException(wrong = true)
+          } else {
+            raw
+          }
         val entries = mutableMapOf<String, String>()
-        ZipInputStream(input).use { zip ->
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
           generateSequence { zip.nextEntry }.forEach { entry ->
             if (entry.name in setOf(MANIFEST, FOLDERS, NOTES)) entries[entry.name] = zip.readBytes().decodeToString()
           }

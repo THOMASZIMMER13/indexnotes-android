@@ -420,4 +420,26 @@
     <string name="speech_value">%1$s fois la normale</string>
     <string name="speech_test">Tester la voix</string>
     <string name="speech_sample">Voici la voix d\'IndexNotes, à cette vitesse et à cette hauteur.</string>
+    <string name="backup_password_title">Protéger la sauvegarde</string>
+    <string name="backup_password_open_title">Sauvegarde chiffrée</string>
+    <string name="backup_password_explain">Avec un mot de passe, toute la sauvegarde est chiffrée. Sans mot de passe, elle reste lisible par qui obtient le fichier, notes verrouillées comprises. Un mot de passe oublié ne se récupère pas.</string>
+    <string name="backup_password_open_explain">Cette sauvegarde est chiffrée : tape son mot de passe.</string>
+    <string name="backup_password">Mot de passe</string>
+    <string name="backup_password_again">Mot de passe, à nouveau</string>
+    <string name="backup_password_show">Afficher le mot de passe</string>
+    <string name="backup_password_short">Au moins %1$d caractères</string>
+    <string name="backup_password_mismatch">Les deux mots de passe sont différents</string>
+    <string name="backup_password_wrong">Mot de passe incorrect</string>
+    <string name="backup_encrypt">Chiffrer et enregistrer</string>
+    <string name="backup_plain">Sans mot de passe</string>
+    <string name="backup_open">Ouvrir</string>
+    <string name="security_section">Sécurité</string>
+    <string name="autolock_title">Reverrouiller les notes verrouillées</string>
+    <string name="autolock_now">Dès que je quitte l\'app</string>
+    <plurals name="autolock_after">
+        <item quantity="one">Après %d minute hors de l\'app</item>
+        <item quantity="many">Après %d minutes hors de l\'app</item>
+        <item quantity="other">Après %d minutes hors de l\'app</item>
+    </plurals>
+    <string name="secure_screen_note">Les notes verrouillées ne peuvent pas être capturées à l\'écran.</string>
 </resources>

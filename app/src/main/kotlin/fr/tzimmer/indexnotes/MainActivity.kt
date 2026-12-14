@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import fr.tzimmer.indexnotes.data.crypto.AutoLock
 import fr.tzimmer.indexnotes.data.settings.AccessPreferences
 import fr.tzimmer.indexnotes.data.sync.SyncPreferences
 import fr.tzimmer.indexnotes.domain.Command
@@ -44,6 +45,18 @@ class MainActivity : FragmentActivity() {
   @Inject lateinit var syncPreferences: SyncPreferences
 
   @Inject lateinit var accessPreferences: AccessPreferences
+
+  @Inject lateinit var autoLock: AutoLock
+
+  override fun onStart() {
+    super.onStart()
+    autoLock.onReturn(System.currentTimeMillis())
+  }
+
+  override fun onStop() {
+    super.onStop()
+    autoLock.onLeave(System.currentTimeMillis())
+  }
 
   // a keyboard shortcut (Ctrl+K, Ctrl+N…), waiting for the navigation
   private var command by mutableStateOf<Command?>(null)

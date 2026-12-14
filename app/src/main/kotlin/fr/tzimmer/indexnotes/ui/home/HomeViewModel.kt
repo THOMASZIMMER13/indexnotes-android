@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import fr.tzimmer.indexnotes.data.backup.BackupManager
+import fr.tzimmer.indexnotes.data.backup.BackupPasswordException
 import fr.tzimmer.indexnotes.data.backup.ImportPlan
 import fr.tzimmer.indexnotes.data.backup.ImportSummary
 import fr.tzimmer.indexnotes.data.backup.NoteImporter
@@ -54,20 +55,32 @@ class HomeViewModel
     fun exportBackup(
       uri: Uri,
       untitled: String,
+      password: String?,
       onDone: (Int?) -> Unit,
     ) {
       viewModelScope.launch {
-        onDone(runCatchingNonCancel { backup.export(uri, untitled) })
+        onDone(runCatchingNonCancel { backup.export(uri, untitled, password) })
       }
     }
 
     /** Restaure la sauvegarde ZIP [uri] ; [onDone] reçoit le bilan, ou null si le fichier est illisible. */
     fun importBackup(
       uri: Uri,
-      onDone: (ImportPlan?) -> Unit,
+      password: String?,
+      onDone: (RestoreResult) -> Unit,
     ) {
       viewModelScope.launch {
-        onDone(runCatchingNonCancel { backup.import(uri) })
+        val result =
+          try {
+            RestoreResult.Done(backup.import(uri, password))
+          } catch (error: CancellationException) {
+            throw error
+          } catch (error: BackupPasswordException) {
+            if (error.wrong) RestoreResult.WrongPassword else RestoreResult.NeedsPassword
+          } catch (error: Exception) {
+            RestoreResult.Failed
+          }
+        onDone(result)
       }
     }
 
@@ -237,3 +250,16 @@ class HomeViewModel
       const val STOP_MS = 5_000L
     }
   }
+
+/** What a restore gave: the summary, or why it did not happen. */
+sealed interface RestoreResult {
+  data class Done(
+    val plan: ImportPlan,
+  ) : RestoreResult
+
+  data object NeedsPassword : RestoreResult
+
+  data object WrongPassword : RestoreResult
+
+  data object Failed : RestoreResult
+}

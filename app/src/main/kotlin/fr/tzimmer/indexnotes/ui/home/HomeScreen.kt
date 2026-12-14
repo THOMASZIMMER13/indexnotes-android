@@ -68,6 +68,7 @@ import fr.tzimmer.indexnotes.domain.FolderNode
 import fr.tzimmer.indexnotes.domain.SearchFilters
 import fr.tzimmer.indexnotes.domain.driveFileId
 import fr.tzimmer.indexnotes.domain.folderWithDescendants
+import fr.tzimmer.indexnotes.ui.common.BackupPasswordDialog
 import fr.tzimmer.indexnotes.ui.common.BottomSearchBar
 import fr.tzimmer.indexnotes.ui.common.ConfirmDialog
 import fr.tzimmer.indexnotes.ui.common.FolderPickerDialog
@@ -180,31 +181,57 @@ fun HomeScreen(
   }
 
   // la sauvegarde complète en ZIP, et sa restauration (fusion sans doublons), via le sélecteur de fichiers
+  // the password of the backup being written (empty: not encrypted), or of the one being read
+  var backupPassword by remember { mutableStateOf<String?>(null) }
+  var askingExportPassword by remember { mutableStateOf(false) }
+  var restoreAsking by remember { mutableStateOf<Pair<Uri, Boolean>?>(null) }
+  val onExported: (Int?) -> Unit = { count ->
+    announce(
+      if (count == null) {
+        resources.getString(R.string.backup_failed)
+      } else {
+        resources.getQuantityString(R.plurals.backup_done, count, count)
+      },
+    )
+  }
   val exportBackup =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-      if (uri == null) return@rememberLauncherForActivityResult
-      viewModel.exportBackup(uri, untitled) { count ->
-        announce(
-          if (count == null) {
-            resources.getString(R.string.backup_failed)
-          } else {
-            resources.getQuantityString(R.plurals.backup_done, count, count)
-          },
-        )
+      if (uri != null) viewModel.exportBackup(uri, untitled, null, onExported)
+    }
+  val exportEncrypted =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+      val password = backupPassword
+      backupPassword = null
+      if (uri != null && password != null) viewModel.exportBackup(uri, untitled, password, onExported)
+    }
+  val restore: (Uri, String?) -> Unit = { uri, password ->
+    viewModel.importBackup(uri, password) { result ->
+      when (result) {
+        is RestoreResult.Done -> {
+          val plan = result.plan
+          announce(
+            resources.getString(R.string.restore_done, plan.foldersAdded, plan.notesAdded, plan.notesUpdated, plan.duplicatesSkipped),
+          )
+        }
+
+        RestoreResult.NeedsPassword -> {
+          restoreAsking = uri to false
+        }
+
+        RestoreResult.WrongPassword -> {
+          announce(resources.getString(R.string.backup_password_wrong))
+          restoreAsking = uri to true
+        }
+
+        RestoreResult.Failed -> {
+          announce(resources.getString(R.string.restore_failed))
+        }
       }
     }
+  }
   val importBackup =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-      if (uri == null) return@rememberLauncherForActivityResult
-      viewModel.importBackup(uri) { plan ->
-        announce(
-          if (plan == null) {
-            resources.getString(R.string.restore_failed)
-          } else {
-            resources.getString(R.string.restore_done, plan.foldersAdded, plan.notesAdded, plan.notesUpdated, plan.duplicatesSkipped)
-          },
-        )
-      }
+      if (uri != null) restore(uri, null)
     }
 
   // notes from other apps: Markdown, text, HTML, a Google Keep Takeout, or a ZIP of them
@@ -276,7 +303,7 @@ fun HomeScreen(
               text = { Text(stringResource(R.string.backup_export)) },
               onClick = {
                 menu = false
-                exportBackup.launch(backupFileName())
+                askingExportPassword = true
               },
             )
             DropdownMenuItem(
@@ -432,6 +459,35 @@ fun HomeScreen(
       // v1 : tous les dossiers sont synchronisés avec Google Drive ; le partage entre personnes viendra ensuite
       item(key = "drive_sync") { DriveSyncCard(onOpenLog = onOpenLog) }
     }
+  }
+
+  if (askingExportPassword) {
+    BackupPasswordDialog(
+      forExport = true,
+      wrongBefore = false,
+      onConfirm = { password ->
+        askingExportPassword = false
+        if (password.isEmpty()) {
+          exportBackup.launch(backupFileName())
+        } else {
+          backupPassword = password
+          exportEncrypted.launch(encryptedBackupFileName())
+        }
+      },
+      onDismiss = { askingExportPassword = false },
+    )
+  }
+
+  restoreAsking?.let { (uri, wrong) ->
+    BackupPasswordDialog(
+      forExport = false,
+      wrongBefore = wrong,
+      onConfirm = { password ->
+        restoreAsking = null
+        restore(uri, password)
+      },
+      onDismiss = { restoreAsking = null },
+    )
   }
 
   when (val current = dialog) {
@@ -836,6 +892,9 @@ private fun SharedRow(
 }
 
 private const val SHARE_PAGE = "https://thomaszimmer13.github.io/indexnotes-site/partage.html"
+
+/** An encrypted backup: the same dated name, ending in ".indexnotes". */
+private fun encryptedBackupFileName(): String = backupFileName().removeSuffix(".zip") + ".indexnotes"
 
 /** « IndexNotes-sauvegarde-2026-12-13.zip » : un nom daté, trié naturellement. */
 private fun backupFileName(): String =

@@ -5,3 +5,7 @@
 # volontairement presque vide. Les numéros de ligne sont gardés pour lire une trace de plantage.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Bouncy Castle (Argon2id): JDK classes absent on Android, never reached by the app
+-dontwarn javax.naming.**
+

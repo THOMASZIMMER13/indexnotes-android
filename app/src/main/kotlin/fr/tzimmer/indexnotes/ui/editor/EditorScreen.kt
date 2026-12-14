@@ -1,8 +1,10 @@
 package fr.tzimmer.indexnotes.ui.editor
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +54,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -157,6 +160,12 @@ fun EditorScreen(
   val unlocked by viewModel.unlocked.collectAsStateWithLifecycle()
   // verrouillée et pas encore ouverte : rien du texte n'est affiché
   val hidden = locked && unlocked.not()
+  // a locked note: no screenshots, and hidden in the list of recent apps
+  val window = (LocalContext.current as? Activity)?.window
+  DisposableEffect(locked, window) {
+    if (locked) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+  }
   val announce = rememberAnnouncer()
   val resources = LocalResources.current
   val context = LocalContext.current

@@ -24,6 +24,9 @@ object VaultCrypto {
   private const val SALT_BYTES = 16
   const val ITERATIONS = 210_000
   private const val PREFIX = "v1."
+  private const val ARGON = "a2."
+  private const val ARGON_PARTS = 6
+  private const val SETTINGS_PARTS = 3
 
   // no 0/O, 1/I/L: a code read aloud or typed with a braille display is not misread
   private const val ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -78,8 +81,23 @@ object VaultCrypto {
       null
     }
 
-  /** The vault key wrapped by the recovery code, as stored on Drive: "salt.iv.ciphertext". */
+  /**
+   * The vault key wrapped by the recovery code, as stored on Drive, the key of the code made by
+   * Argon2id: "a2.<memory>.<passes>.<lanes>.salt.iv.ciphertext".
+   */
   fun wrap(
+    key: ByteArray,
+    code: String,
+  ): String {
+    val settings = Argon2Settings()
+    val salt = ByteArray(SALT_BYTES).also(random::nextBytes)
+    val iv = ByteArray(IV_BYTES).also(random::nextBytes)
+    val sealed = gcm(Cipher.ENCRYPT_MODE, PasswordKey.derive(normalizeCode(code), salt, settings), iv).doFinal(key)
+    return ARGON + settings.encode() + "." + listOf(salt, iv, sealed).joinToString(".") { b64.encodeToString(it) }
+  }
+
+  /** The first wrapping, with PBKDF2: "salt.iv.ciphertext" (kept to test that it still opens). */
+  internal fun wrapLegacy(
     key: ByteArray,
     code: String,
   ): String {
@@ -89,14 +107,22 @@ object VaultCrypto {
     return listOf(salt, iv, sealed).joinToString(".") { b64.encodeToString(it) }
   }
 
-  /** The vault key, or null when the code is wrong. */
+  /** The vault key, or null when the code is wrong; both wrappings are read. */
   fun unwrap(
     wrapped: String,
     code: String,
   ): ByteArray? =
     try {
-      val (salt, iv, sealed) = wrapped.split('.').map { unb64.decode(it) }
-      gcm(Cipher.DECRYPT_MODE, derive(code, salt), iv).doFinal(sealed)
+      if (wrapped.startsWith(ARGON)) {
+        val parts = wrapped.removePrefix(ARGON).split('.')
+        require(parts.size == ARGON_PARTS)
+        val settings = requireNotNull(Argon2Settings.decode(parts[0], parts[1], parts[2]))
+        val (salt, iv, sealed) = parts.drop(SETTINGS_PARTS).map { unb64.decode(it) }
+        gcm(Cipher.DECRYPT_MODE, PasswordKey.derive(normalizeCode(code), salt, settings), iv).doFinal(sealed)
+      } else {
+        val (salt, iv, sealed) = wrapped.split('.').map { unb64.decode(it) }
+        gcm(Cipher.DECRYPT_MODE, derive(code, salt), iv).doFinal(sealed)
+      }
     } catch (error: GeneralSecurityException) {
       null
     } catch (error: IllegalArgumentException) {

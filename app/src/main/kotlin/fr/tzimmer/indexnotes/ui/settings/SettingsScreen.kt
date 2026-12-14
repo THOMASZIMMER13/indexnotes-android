@@ -212,6 +212,8 @@ fun SettingsScreen(
 
       AccessibilitySection()
 
+      SecuritySection()
+
       SectionHeader(stringResource(R.string.vault_section))
       Column(modifier = Modifier.padding(horizontal = 16.dp)) {
         Text(

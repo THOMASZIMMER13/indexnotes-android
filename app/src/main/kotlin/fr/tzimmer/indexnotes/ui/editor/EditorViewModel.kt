@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import fr.tzimmer.indexnotes.data.crypto.AutoLock
 import fr.tzimmer.indexnotes.data.crypto.NoteVault
 import fr.tzimmer.indexnotes.data.crypto.VaultStatus
 import fr.tzimmer.indexnotes.data.local.NoteVersionEntity
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -44,6 +46,7 @@ class EditorViewModel
     savedStateHandle: SavedStateHandle,
     private val repository: NotesRepository,
     private val vault: NoteVault,
+    autoLock: AutoLock,
   ) : ViewModel() {
     /** Locked notes go to Drive encrypted (otherwise they stay on this phone). */
     fun encryptionReady(): Boolean = vault.status.value == VaultStatus.READY
@@ -88,6 +91,11 @@ class EditorViewModel
 
     /** Déverrouillée pour cette ouverture de l'éditeur (après l'empreinte). */
     val unlocked: StateFlow<Boolean> = _unlocked.asStateFlow()
+
+    init {
+      // back after the delay: the note asks for the fingerprint again
+      viewModelScope.launch { autoLock.epoch.drop(1).collect { _unlocked.value = false } }
+    }
 
     private val _reminderAt = MutableStateFlow<Long?>(null)
 
