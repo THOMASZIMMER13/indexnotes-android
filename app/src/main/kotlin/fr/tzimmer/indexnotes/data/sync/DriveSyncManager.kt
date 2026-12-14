@@ -23,6 +23,7 @@ import fr.tzimmer.indexnotes.domain.MergeFile
 import fr.tzimmer.indexnotes.domain.RemoteRecord
 import fr.tzimmer.indexnotes.domain.SyncAction
 import fr.tzimmer.indexnotes.domain.SyncKind
+import fr.tzimmer.indexnotes.domain.merge3
 import fr.tzimmer.indexnotes.domain.planRootMerge
 import fr.tzimmer.indexnotes.domain.planSync
 import fr.tzimmer.indexnotes.ui.common.Announcer
@@ -431,6 +432,7 @@ class DriveSyncManager
       val local = everything.filterNot { "${nameOf(it.kind)}:${it.id}" in shared }
 
       val plan = planSync(local, kept)
+      var merged = 0
       for (action in plan) {
         when (action) {
           is SyncAction.Upload -> {
@@ -446,16 +448,26 @@ class DriveSyncManager
           }
 
           is SyncAction.Conflict -> {
-            // la version du téléphone est gardée en copie « (conflit) », puis celle de Drive arrive
-            notes[action.id]?.let { repository.keepConflictCopy(it) }
-            download(store, action.kind, action.fileId)
-            log.log("Conflit : une note modifiée sur deux appareils, les deux versions sont gardées")
+            if (mergeBoth(store, root, action, folders, notes)) {
+              merged++
+              log.log("Note modifiée sur deux appareils : les deux modifications sont fusionnées")
+            } else {
+              // la version du téléphone est gardée en copie « (conflit) », puis celle de Drive arrive
+              notes[action.id]?.let { repository.keepConflictCopy(it) }
+              download(store, action.kind, action.fileId)
+              log.log("Conflit : une note modifiée sur deux appareils, les deux versions sont gardées")
+            }
           }
         }
       }
       vault.setWaiting(waitingLocked)
-      val conflicts = plan.count { it is SyncAction.Conflict }
+      val conflicts = plan.count { it is SyncAction.Conflict } - merged
       if (conflicts > 0) announcer.announce(context.resources.getQuantityString(R.plurals.sync_conflicts, conflicts, conflicts))
+      if (merged > 0) announcer.announce(context.resources.getQuantityString(R.plurals.sync_merged, merged, merged))
+      if (auditRequested) {
+        auditRequested = false
+        checkFiles(store, root)
+      }
       return SyncSummary(
         uploaded = plan.count { it is SyncAction.Upload },
         downloaded = plan.count { it is SyncAction.Download },
@@ -519,6 +531,90 @@ class DriveSyncManager
         }
       markClean(action.kind, action.id, updatedAt)
       remember(action.kind, action.id, remoteId, json, note?.body)
+    }
+
+    /**
+     * A note changed on this phone and on another device: when the two changes touch different
+     * lines (and the title, the folder and the trash are the same), both are kept in the note,
+     * which is sent back. False when they cannot be merged: the two versions are kept apart.
+     */
+    private suspend fun mergeBoth(
+      store: DriveStore,
+      root: String,
+      action: SyncAction.Conflict,
+      folders: Map<String, fr.tzimmer.indexnotes.data.local.FolderEntity>,
+      notes: Map<String, fr.tzimmer.indexnotes.data.local.NoteEntity>,
+    ): Boolean {
+      val local = notes[action.id] ?: return false
+      if (local.locked || local.deletedAt != null) return false
+      val base = syncStates.get(nameOf(SyncKind.NOTE), action.id, PROVIDER_DRIVE)?.baseBody ?: return false
+      val json = envelopes.unwrap(store.read(action.fileId)) ?: return false
+      val remote =
+        try {
+          noteAdapter.fromJson(json)
+        } catch (error: JsonDataException) {
+          null
+        } catch (error: JsonEncodingException) {
+          null
+        } ?: return false
+      if (remote.encrypted || remote.locked || remote.deletedAt != null) return false
+      if (remote.title != local.title || remote.folderId != local.folderId) return false
+      val body = merge3(base, local.body, remote.body) ?: return false
+      val mergedNote =
+        local.copy(
+          body = body,
+          updatedAt = maxOf(local.updatedAt, remote.updatedAt) + 1,
+          dirty = true,
+          syncedUpdatedAt = remote.updatedAt,
+        )
+      noteDao.upsert(mergedNote)
+      upload(store, root, SyncAction.Upload(action.id, SyncKind.NOTE, action.fileId), folders, notes + (action.id to mergedNote))
+      return true
+    }
+
+    @Volatile private var auditRequested = false
+
+    /**
+     * "Vérifier les fichiers Drive": after a sync, each file of Drive is compared with what this
+     * phone last sent or received (SHA-256). A file changed outside IndexNotes is sent again
+     * from the phone, so that it comes back to what the app wrote.
+     */
+    fun checkIntegrity() {
+      auditRequested = true
+      syncNow(manual = true)
+    }
+
+    private suspend fun checkFiles(
+      store: DriveStore,
+      root: String,
+    ) {
+      var checked = 0
+      val changed = mutableListOf<Pair<SyncKind, String>>()
+      for (file in store.list(root)) {
+        val kind = file.properties[DriveApi.PROP_KIND]?.let { kindOf(it) } ?: continue
+        val id = file.properties[DriveApi.PROP_ID] ?: continue
+        val remoteHash = file.sha256 ?: continue
+        val state = syncStates.get(nameOf(kind), id, PROVIDER_DRIVE) ?: continue
+        if (state.remoteId != file.id) continue
+        checked++
+        if (remoteHash.equals(state.contentHash, ignoreCase = true).not()) changed += kind to id
+      }
+      for ((kind, id) in changed) {
+        when (kind) {
+          SyncKind.FOLDER -> folderDao.get(id)?.let { folderDao.upsert(it.copy(dirty = true)) }
+          SyncKind.NOTE -> noteDao.get(id)?.let { noteDao.upsert(it.copy(dirty = true)) }
+        }
+      }
+      log.log("Vérification : $checked fichiers comparés, ${changed.size} modifiés hors d'IndexNotes")
+      announcer.announce(
+        if (changed.isEmpty()) {
+          context.resources.getQuantityString(R.plurals.integrity_ok, checked, checked)
+        } else {
+          context.getString(R.string.integrity_repaired, checked, changed.size)
+        },
+      )
+      // the changed files are sent again now
+      if (changed.isNotEmpty()) runSync(store)
     }
 
     /** The text of a note received from Drive, decrypted if needed; null without the key. */

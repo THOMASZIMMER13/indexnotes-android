@@ -104,7 +104,7 @@ class DriveApi(
         url("drive/v3/files")
           .addQueryParameter("q", "'$parentId' in parents and trashed = false")
           .addQueryParameter("pageSize", "1000")
-          .fields("nextPageToken,files(id,appProperties)")
+          .fields("nextPageToken,files(id,appProperties,sha256Checksum)")
       pageToken?.let { url.addQueryParameter("pageToken", it) }
       val page = requireNotNull(listAdapter.fromJson(get(token, url)))
       result += page.files.filter { it.appProperties?.get(PROP_APP) == APP_MARK }

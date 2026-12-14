@@ -614,6 +614,8 @@ fun EditorScreen(
   if (browsingVersions) {
     VersionsDialog(
       versions = versions,
+      currentTitle = title,
+      currentBody = body,
       onRestore = { version ->
         viewModel.restore(version)
         announce(resources.getString(R.string.version_restored, reminderText(context, version.savedAt)))

@@ -96,6 +96,8 @@ class SettingsViewModel
 
     fun setBackupEnabled(enabled: Boolean) = autoBackup.setEnabled(enabled)
 
+    fun checkIntegrity() = sync.checkIntegrity()
+
     fun backupNow(onDone: (String?) -> Unit) {
       viewModelScope.launch { onDone(autoBackup.backupNow()) }
     }
@@ -208,6 +210,17 @@ fun SettingsScreen(
         }
         Switch(checked = background, onCheckedChange = null)
       }
+      HorizontalDivider()
+
+      OutlinedButton(
+        onClick = { viewModel.checkIntegrity() },
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+      ) { Text(stringResource(R.string.integrity_check)) }
+      Text(
+        stringResource(R.string.integrity_detail),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+      )
       HorizontalDivider()
 
       AccessibilitySection()

@@ -442,4 +442,25 @@
         <item quantity="other">Après %d minutes hors de l\'app</item>
     </plurals>
     <string name="secure_screen_note">Les notes verrouillées ne peuvent pas être capturées à l\'écran.</string>
+    <plurals name="sync_merged">
+        <item quantity="one">%d note modifiée sur deux appareils : les deux modifications sont gardées dans la note</item>
+        <item quantity="many">%d notes modifiées sur deux appareils : les deux modifications sont gardées dans chaque note</item>
+        <item quantity="other">%d notes modifiées sur deux appareils : les deux modifications sont gardées dans chaque note</item>
+    </plurals>
+    <string name="integrity_check">Vérifier les fichiers Drive</string>
+    <string name="integrity_detail">Compare chaque fichier de Drive avec ce que ce téléphone a envoyé ou reçu. Un fichier modifié hors d\'IndexNotes est renvoyé depuis le téléphone.</string>
+    <plurals name="integrity_ok">
+        <item quantity="one">%d fichier vérifié, aucun modifié hors d\'IndexNotes</item>
+        <item quantity="many">%d fichiers vérifiés, aucun modifié hors d\'IndexNotes</item>
+        <item quantity="other">%d fichiers vérifiés, aucun modifié hors d\'IndexNotes</item>
+    </plurals>
+    <string name="integrity_repaired">%1$d fichiers vérifiés. %2$d modifiés hors d\'IndexNotes : renvoyés depuis ce téléphone.</string>
+    <string name="version_compare">Comparer</string>
+    <string name="version_compare_of">Comparer la version du %1$s avec le texte actuel</string>
+    <string name="version_compare_title">Depuis la version du %1$s</string>
+    <string name="diff_summary">Lignes ajoutées : %1$d. Lignes supprimées : %2$d.</string>
+    <string name="diff_title_changed">Titre changé : « %1$s » devenu « %2$s »</string>
+    <string name="diff_added">Ajouté</string>
+    <string name="diff_removed">Supprimé</string>
+    <string name="diff_empty_line">ligne vide</string>
 </resources>

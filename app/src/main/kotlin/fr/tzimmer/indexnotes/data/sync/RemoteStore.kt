@@ -8,6 +8,8 @@ import fr.tzimmer.indexnotes.domain.planRootMerge
 data class RemoteFile(
   val id: String,
   val properties: Map<String, String>,
+  // the SHA-256 of the content, when the storage gives it
+  val sha256: String? = null,
 )
 
 /**
@@ -98,7 +100,10 @@ class DriveStore(
     log.log("Google Drive : deux dossiers « IndexNotes » réunis en un (${plan.move.size} fichiers déplacés)")
   }
 
-  override suspend fun list(folderId: String) = api.listFiles(token, folderId).map { RemoteFile(it.id, it.appProperties.orEmpty()) }
+  override suspend fun list(folderId: String) =
+    api.listFiles(token, folderId).map {
+      RemoteFile(it.id, it.appProperties.orEmpty(), it.sha256Checksum)
+    }
 
   override suspend fun read(fileId: String) = api.download(token, fileId)
 

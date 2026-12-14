@@ -43,6 +43,8 @@ data class NotePayload(
 data class DriveFile(
   val id: String,
   val appProperties: Map<String, String>? = null,
+  // the SHA-256 of the file's content, computed by Drive
+  val sha256Checksum: String? = null,
 )
 
 @JsonClass(generateAdapter = true)
