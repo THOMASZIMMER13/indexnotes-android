@@ -161,7 +161,10 @@ fun AppNavHost(
       Routes.EDITOR,
       arguments = listOf(navArgument("noteId") { type = NavType.StringType }),
     ) {
-      EditorScreen(onBack = { navController.popBackStack() })
+      EditorScreen(
+        onBack = { navController.popBackStack() },
+        onOpenNote = { navController.navigate(Routes.editor(it)) },
+      )
     }
   }
 

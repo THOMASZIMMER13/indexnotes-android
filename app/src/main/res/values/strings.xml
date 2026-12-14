@@ -467,4 +467,17 @@
     <string name="format2_detail">Chiffre aussi les titres des notes verrouillées et vérifie chaque fichier. À activer seulement quand tous tes appareils ont cette version d\'IndexNotes : une version plus ancienne ne lirait plus tes notes. Les dossiers partagés gardent l\'ancien format, pour tes invités.</string>
     <string name="format2_on">Nouveau format activé : tout est renvoyé sur Drive</string>
     <string name="format2_off">Nouveau format désactivé</string>
+    <string name="links_header">Liens</string>
+    <plurals name="backlinks_header">
+        <item quantity="one">Mentionnée dans %d note</item>
+        <item quantity="many">Mentionnée dans %d notes</item>
+        <item quantity="other">Mentionnée dans %d notes</item>
+    </plurals>
+    <string name="link_open">Ouvrir « %1$s »</string>
+    <string name="link_create">Créer la note « %1$s »</string>
+    <string name="link_created">Note « %1$s » créée</string>
+    <string name="link_insert">Insérer un lien</string>
+    <string name="link_search">Chercher une note</string>
+    <string name="link_new_title">Lien vers « %1$s », note à créer</string>
+    <string name="link_inserted">Lien vers « %1$s » inséré</string>
 </resources>

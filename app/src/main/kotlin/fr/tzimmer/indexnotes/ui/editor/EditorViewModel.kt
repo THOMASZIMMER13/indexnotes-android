@@ -77,6 +77,22 @@ class EditorViewModel
     private val _folderId = MutableStateFlow<String?>(null)
     val folderId: StateFlow<String?> = _folderId.asStateFlow()
 
+    /** Every note, for the links ("[[Titre]]") and the notes that mention this one. */
+    val allNotes: StateFlow<List<Note>> =
+      repository.notes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
+    /** A link to a note that does not exist yet: the note is created, in the same folder. */
+    fun createLinked(
+      title: String,
+      onDone: (String) -> Unit,
+    ) {
+      viewModelScope.launch {
+        val id = repository.createNote(_folderId.value)
+        repository.updateNote(id, title.trim(), "")
+        onDone(id)
+      }
+    }
+
     private val _pinned = MutableStateFlow(false)
 
     /** La note est épinglée en tête des listes. */

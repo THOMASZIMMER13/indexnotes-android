@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
@@ -92,8 +93,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.tzimmer.indexnotes.R
 import fr.tzimmer.indexnotes.domain.checklistItems
 import fr.tzimmer.indexnotes.domain.fileNameFor
+import fr.tzimmer.indexnotes.domain.insertLink
 import fr.tzimmer.indexnotes.domain.insertTag
+import fr.tzimmer.indexnotes.domain.linkAt
 import fr.tzimmer.indexnotes.domain.nearbyBlock
+import fr.tzimmer.indexnotes.domain.resolveLink
 import fr.tzimmer.indexnotes.domain.speechChunks
 import fr.tzimmer.indexnotes.domain.textBlocks
 import fr.tzimmer.indexnotes.domain.toMarkdown
@@ -124,6 +128,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun EditorScreen(
   onBack: () -> Unit,
+  onOpenNote: (String) -> Unit = {},
   viewModel: EditorViewModel = hiltViewModel(),
 ) {
   val title by viewModel.title.collectAsStateWithLifecycle()
@@ -170,6 +175,22 @@ fun EditorScreen(
   val resources = LocalResources.current
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  val allNotes by viewModel.allNotes.collectAsStateWithLifecycle()
+  var linking by remember { mutableStateOf(false) }
+  val untitledNote = stringResource(R.string.untitled_note)
+
+  // a link: its note opens; a note that does not exist yet is created with that title
+  val openLink: (String) -> Unit = { link ->
+    val target = resolveLink(link, allNotes, untitledNote)?.takeIf { it.id != viewModel.noteId }
+    if (target != null) {
+      onOpenNote(target.id)
+    } else {
+      viewModel.createLinked(link) { id ->
+        announce(resources.getString(R.string.link_created, link))
+        onOpenNote(id)
+      }
+    }
+  }
   val nextBlockLabel = stringResource(R.string.block_next)
   val previousBlockLabel = stringResource(R.string.block_previous)
   val nextHeadingLabel = stringResource(R.string.heading_next)
@@ -435,6 +456,10 @@ fun EditorScreen(
           Text(stringResource(R.string.action_bullet), modifier = Modifier.padding(start = 8.dp))
         }
         // une étiquette (#courses) insérée au curseur : existante en un geste, ou nouvelle
+        OutlinedButton(enabled = loaded && reading.not(), onClick = { linking = true }) {
+          Icon(Icons.Filled.Link, contentDescription = null)
+          Text(stringResource(R.string.link_insert), modifier = Modifier.padding(start = 8.dp))
+        }
         OutlinedButton(enabled = loaded, onClick = { tagging = true }) {
           Icon(Icons.Filled.Tag, contentDescription = null)
           Text(stringResource(R.string.action_tag), modifier = Modifier.padding(start = 8.dp))
@@ -523,6 +548,13 @@ fun EditorScreen(
         modifier = Modifier.padding(top = 4.dp),
       )
 
+      NoteLinksSection(
+        current = viewModel.current(),
+        notes = allNotes,
+        onOpen = onOpenNote,
+        onCreate = openLink,
+      )
+
       if (items.isNotEmpty()) {
         Text(
           stringResource(R.string.checklist_header, items.count { it.checked }, items.size),
@@ -579,6 +611,14 @@ fun EditorScreen(
                     CustomAccessibilityAction(previousBlockLabel) { goToBlock(false, false) },
                     CustomAccessibilityAction(nextHeadingLabel) { goToBlock(true, true) },
                     CustomAccessibilityAction(previousHeadingLabel) { goToBlock(false, true) },
+                  ) +
+                  listOfNotNull(
+                    linkAt(bodyValue.text, bodyValue.selection.start)?.let { link ->
+                      CustomAccessibilityAction(resources.getString(R.string.link_open, link)) {
+                        openLink(link)
+                        true
+                      }
+                    },
                   )
               },
         )
@@ -622,6 +662,21 @@ fun EditorScreen(
         browsingVersions = false
       },
       onDismiss = { browsingVersions = false },
+    )
+  }
+
+  if (linking) {
+    LinkPickerDialog(
+      currentId = viewModel.noteId,
+      notes = allNotes,
+      onPick = { title ->
+        val edit = insertLink(bodyValue.text, bodyValue.selection.start, title)
+        bodyValue = TextFieldValue(edit.text, TextRange(edit.cursor))
+        viewModel.setBodyAsStep(edit.text)
+        announce(resources.getString(R.string.link_inserted, title))
+        linking = false
+      },
+      onDismiss = { linking = false },
     )
   }
 
