@@ -38,6 +38,9 @@ interface FolderDao {
   )
 
   /** « Supprimés récemment » : les plus récents d'abord. */
+  @Query("UPDATE folders SET dirty = 1")
+  suspend fun markAllDirty()
+
   @Query("SELECT * FROM folders WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
   fun observeTrashed(): Flow<List<FolderEntity>>
 
@@ -90,6 +93,9 @@ interface NoteDao {
   /** The locked notes are sent again (encrypted, once the vault key exists). */
   @Query("UPDATE notes SET dirty = 1 WHERE locked = 1")
   suspend fun markLockedDirty()
+
+  @Query("UPDATE notes SET dirty = 1")
+  suspend fun markAllDirty()
 
   /** Only the reminder changes: a text being typed in the editor is never overwritten. */
   @Query("UPDATE notes SET reminderAt = :at, updatedAt = :now, dirty = 1 WHERE id = :id")

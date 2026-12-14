@@ -74,6 +74,10 @@ class DriveStore(
 ) : SharingStore {
   override val name = "Google Drive"
 
+  suspend fun startPageToken(): String = api.startPageToken(token)
+
+  suspend fun changes(pageToken: String) = api.changes(token, pageToken)
+
   /** The oldest "IndexNotes" folder; the others, made by two first connections at once, merged into it. */
   override suspend fun root(): String {
     val folders = api.rootFolders(token)

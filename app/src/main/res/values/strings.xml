@@ -463,4 +463,8 @@
     <string name="diff_added">Ajouté</string>
     <string name="diff_removed">Supprimé</string>
     <string name="diff_empty_line">ligne vide</string>
+    <string name="format2_title">Nouveau format Drive</string>
+    <string name="format2_detail">Chiffre aussi les titres des notes verrouillées et vérifie chaque fichier. À activer seulement quand tous tes appareils ont cette version d\'IndexNotes : une version plus ancienne ne lirait plus tes notes. Les dossiers partagés gardent l\'ancien format, pour tes invités.</string>
+    <string name="format2_on">Nouveau format activé : tout est renvoyé sur Drive</string>
+    <string name="format2_off">Nouveau format désactivé</string>
 </resources>

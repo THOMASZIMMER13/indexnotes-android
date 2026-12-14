@@ -45,6 +45,27 @@ data class DriveFile(
   val appProperties: Map<String, String>? = null,
   // the SHA-256 of the file's content, computed by Drive
   val sha256Checksum: String? = null,
+  val trashed: Boolean = false,
+)
+
+/** A file created, changed or removed since a page token of the changes list. */
+@JsonClass(generateAdapter = true)
+data class DriveChange(
+  val fileId: String? = null,
+  val removed: Boolean = false,
+  val file: DriveFile? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class DriveChangeList(
+  val changes: List<DriveChange> = emptyList(),
+  val nextPageToken: String? = null,
+  val newStartPageToken: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class DriveStartPageToken(
+  val startPageToken: String,
 )
 
 @JsonClass(generateAdapter = true)

@@ -98,6 +98,14 @@ class SettingsViewModel
 
     fun checkIntegrity() = sync.checkIntegrity()
 
+    private val _format2 = MutableStateFlow(prefs.writeFormat2)
+    val format2: StateFlow<Boolean> = _format2.asStateFlow()
+
+    fun setFormat2(enabled: Boolean) {
+      _format2.value = enabled
+      sync.setFormat2(enabled)
+    }
+
     fun backupNow(onDone: (String?) -> Unit) {
       viewModelScope.launch { onDone(autoBackup.backupNow()) }
     }
@@ -158,6 +166,7 @@ fun SettingsScreen(
   viewModel: SettingsViewModel = hiltViewModel(),
 ) {
   val background by viewModel.background.collectAsStateWithLifecycle()
+  val format2 by viewModel.format2.collectAsStateWithLifecycle()
   val status by viewModel.vaultStatus.collectAsStateWithLifecycle()
   val waiting by viewModel.waiting.collectAsStateWithLifecycle()
   val announce = rememberAnnouncer()
@@ -221,6 +230,26 @@ fun SettingsScreen(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
       )
+      HorizontalDivider()
+
+      // one TalkBack element: the title, the warning, then "activé" or "désactivé"
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .heightIn(min = 72.dp)
+            .toggleable(value = format2, role = Role.Switch) { enabled ->
+              viewModel.setFormat2(enabled)
+              announce(resources.getString(if (enabled) R.string.format2_on else R.string.format2_off))
+            }.padding(horizontal = 16.dp, vertical = 12.dp),
+      ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+          Text(stringResource(R.string.format2_title), style = MaterialTheme.typography.titleMedium)
+          Text(stringResource(R.string.format2_detail), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = format2, onCheckedChange = null)
+      }
       HorizontalDivider()
 
       AccessibilitySection()

@@ -49,6 +49,16 @@ class SyncPreferences
       pendingRemoteDeletes = pendingRemoteDeletes + key
     }
 
+    /** Where the list of Drive changes was read up to; null: next sync reads everything. */
+    var changesToken: String?
+      get() = prefs.getString(KEY_CHANGES, null)
+      set(value) = prefs.edit { putString(KEY_CHANGES, value) }
+
+    /** Files are written in format 2 (locked notes sealed whole, title included). */
+    var writeFormat2: Boolean
+      get() = prefs.getBoolean(KEY_FORMAT_2, false)
+      set(value) = prefs.edit { putBoolean(KEY_FORMAT_2, value) }
+
     /** The background sync every 15 minutes (on by default). */
     var backgroundEnabled: Boolean
       get() = prefs.getBoolean(KEY_BACKGROUND, true)
@@ -92,6 +102,8 @@ class SyncPreferences
 
     private companion object {
       const val KEY_SHARES = "shares"
+      const val KEY_CHANGES = "changes_token"
+      const val KEY_FORMAT_2 = "write_format_2"
       const val KEY_BACKGROUND = "background_sync"
       const val KEY_BACKGROUND_ERROR = "background_error"
       const val KEY_KNOWN = "known_"

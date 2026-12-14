@@ -32,6 +32,34 @@ class DriveApi(
   private val listAdapter = moshi.adapter(DriveFileList::class.java)
   private val fileAdapter = moshi.adapter(DriveFile::class.java)
   private val permissionsAdapter = moshi.adapter(DrivePermissionList::class.java)
+  private val changesAdapter = moshi.adapter(DriveChangeList::class.java)
+  private val startTokenAdapter = moshi.adapter(DriveStartPageToken::class.java)
+
+  /** Where the list of changes starts now: changes after this moment come after this token. */
+  suspend fun startPageToken(token: String): String =
+    requireNotNull(startTokenAdapter.fromJson(get(token, url("drive/v3/changes/startPageToken").fields("startPageToken")))).startPageToken
+
+  /** The changes of the files the app can see since [pageToken], and the token for next time. */
+  suspend fun changes(
+    token: String,
+    pageToken: String,
+  ): Pair<List<DriveChange>, String> {
+    val all = mutableListOf<DriveChange>()
+    var next: String? = pageToken
+    var newStart: String? = null
+    while (next != null) {
+      val url =
+        url("drive/v3/changes")
+          .addQueryParameter("pageToken", next)
+          .addQueryParameter("pageSize", "1000")
+          .fields("nextPageToken,newStartPageToken,changes(fileId,removed,file(id,trashed,appProperties,sha256Checksum))")
+      val page = requireNotNull(changesAdapter.fromJson(get(token, url)))
+      all += page.changes
+      next = page.nextPageToken
+      newStart = page.newStartPageToken ?: newStart
+    }
+    return all to requireNotNull(newStart)
+  }
 
   /**
    * The "IndexNotes" folders the app created at the Drive root, oldest first. There is only one,

@@ -270,7 +270,7 @@ class DriveSyncManager
     /** Une synchronisation, puis l'annonce de ce qui mérite d'être dit, où que soit l'utilisateur. */
     private suspend fun sync(manual: Boolean = false) {
       val previous = _state.value
-      runSyncLocked()
+      runSyncLocked(full = manual)
       announceOutcome(previous, _state.value, manual)
     }
 
@@ -309,7 +309,7 @@ class DriveSyncManager
       text?.let(announcer::announce)
     }
 
-    private suspend fun runSyncLocked() {
+    private suspend fun runSyncLocked(full: Boolean = false) {
       mutex.withLock {
         if (prefs.enabled.not()) return
         if (isOnline().not()) {
@@ -339,14 +339,14 @@ class DriveSyncManager
         try {
           val summary =
             try {
-              runSync(driveStore(token))
+              runSync(driveStore(token), full)
             } catch (error: DriveException) {
               // jeton refusé (expiré, ou accès retiré puis rendu) : un jeton neuf, une seule fois
               if (error.code != HTTP_UNAUTHORIZED) throw error
               auth.clearToken(token)
               when (val outcome = auth.authorize()) {
                 is AuthOutcome.Token -> {
-                  runSync(driveStore(outcome.value))
+                  runSync(driveStore(outcome.value), full)
                 }
 
                 is AuthOutcome.NeedsConsent -> {
@@ -392,7 +392,18 @@ class DriveSyncManager
       val conflicts: Int,
     )
 
-    private suspend fun runSync(store: DriveStore): SyncSummary {
+    private suspend fun runSync(
+      store: DriveStore,
+      full: Boolean = true,
+    ): SyncSummary {
+      // nothing changed here nor on Drive (but this app's own writes): one small request
+      if (full.not() && nothingToDo(store)) return SyncSummary(0, 0, 0, 0)
+      val startToken =
+        try {
+          store.startPageToken()
+        } catch (error: DriveException) {
+          null
+        }
       val root = store.root()
 
       val files = store.list(root)
@@ -468,6 +479,7 @@ class DriveSyncManager
         auditRequested = false
         checkFiles(store, root)
       }
+      prefs.changesToken = startToken
       return SyncSummary(
         uploaded = plan.count { it is SyncAction.Upload },
         downloaded = plan.count { it is SyncAction.Download },
@@ -495,7 +507,7 @@ class DriveSyncManager
             folders.getValue(action.id).let { folderAdapter.toJson(it.toPayload()) to it.updatedAt }
           }
 
-          note.locked -> {
+          note.locked && prefs.writeFormat2.not() -> {
             val sealed = note.toPayload().let { it.copy(body = vault.encrypt(it.id, it.body), encrypted = true) }
             noteAdapter.toJson(sealed) to note.updatedAt
           }
@@ -503,6 +515,25 @@ class DriveSyncManager
           else -> {
             noteAdapter.toJson(note.toPayload()) to note.updatedAt
           }
+        }
+      // format 2: the item in an envelope; a locked note is sealed whole, its title included
+      val content =
+        if (prefs.writeFormat2) {
+          val sealed = note?.locked == true
+          val payload = if (sealed) vault.encrypt(action.id, json) else json
+          envelopes.write(
+            SyncEnvelope(
+              format = ENVELOPE_FORMAT,
+              kind = nameOf(action.kind),
+              id = action.id,
+              updatedAt = updatedAt,
+              sha256 = sha256Hex(payload),
+              enc = if (sealed) EnvelopeEncryption(VAULT_ALG, VAULT_KEY_ID) else null,
+              payload = payload,
+            ),
+          )
+        } else {
+          json
         }
       val properties =
         mapOf(
@@ -516,21 +547,21 @@ class DriveSyncManager
       val remoteId =
         when {
           fileId == null -> {
-            store.create(root, name, properties, json)
+            store.create(root, name, properties, content)
           }
 
           // a locked note goes to a new file: Drive keeps no earlier, readable version of it
           note?.locked == true -> {
-            store.create(root, name, properties, json).also { store.delete(fileId) }
+            store.create(root, name, properties, content).also { store.delete(fileId) }
           }
 
           else -> {
-            store.write(fileId, properties, json)
+            store.write(fileId, properties, content)
             fileId
           }
         }
       markClean(action.kind, action.id, updatedAt)
-      remember(action.kind, action.id, remoteId, json, note?.body)
+      remember(action.kind, action.id, remoteId, content, note?.body)
     }
 
     /**
@@ -617,6 +648,52 @@ class DriveSyncManager
       if (changed.isNotEmpty()) runSync(store)
     }
 
+    /**
+     * True when nothing waits to be sent and Drive's list of changes holds only what this phone
+     * wrote itself (same file, same SHA-256): the whole folder need not be read again.
+     */
+    private suspend fun nothingToDo(store: DriveStore): Boolean {
+      val token = prefs.changesToken ?: return false
+      if (prefs.pendingRemoteDeletes.isNotEmpty() || vault.wrappedToUpload() != null) return false
+      if (folderDao.getAll().any { it.dirty } || noteDao.getAll().any { it.dirty }) return false
+      val (changes, next) =
+        try {
+          store.changes(token)
+        } catch (error: DriveException) {
+          prefs.changesToken = null
+          return false
+        }
+      val quiet = changes.all { isOwnWrite(it) }
+      if (quiet) prefs.changesToken = next
+      return quiet
+    }
+
+    private suspend fun isOwnWrite(change: DriveChange): Boolean {
+      val file = change.file ?: return false
+      if (change.removed || file.trashed) return false
+      val props = file.appProperties.orEmpty()
+      // not a file of IndexNotes (a folder, for instance): it changes nothing here
+      if (props[DriveApi.PROP_APP] != DriveApi.APP_MARK) return true
+      val kind = props[DriveApi.PROP_KIND]?.let { kindOf(it) } ?: return false
+      val id = props[DriveApi.PROP_ID] ?: return false
+      val state = syncStates.get(nameOf(kind), id, PROVIDER_DRIVE) ?: return false
+      return state.remoteId == file.id && file.sha256Checksum?.equals(state.contentHash, ignoreCase = true) == true
+    }
+
+    /**
+     * "Nouveau format Drive": every item is sent again in format 2, so that the titles of
+     * locked notes leave Drive. Turned off, new writes go back to format 1.
+     */
+    fun setFormat2(enabled: Boolean) {
+      prefs.writeFormat2 = enabled
+      if (enabled.not()) return
+      scope.launch {
+        folderDao.markAllDirty()
+        noteDao.markAllDirty()
+        sync(manual = true)
+      }
+    }
+
     /** The text of a note received from Drive, decrypted if needed; null without the key. */
     private fun readable(payload: NotePayload): NotePayload? {
       if (payload.encrypted.not()) return payload
@@ -651,8 +728,14 @@ class DriveSyncManager
       kind: SyncKind,
       fileId: String,
     ) {
+      val raw = store.read(fileId)
       val json =
-        envelopes.unwrap(store.read(fileId)) ?: run {
+        envelopes.unwrap(raw) { id, sealed -> vault.decrypt(id, sealed) } ?: run {
+          if (envelopes.isSealed(raw)) {
+            // sealed with the vault key, which this phone does not have yet
+            waitingLocked++
+            return
+          }
           // a newer format, written by a later version of IndexNotes: left as it is
           log.log("Synchronisation : fichier d'un format plus récent ignoré ($fileId)")
           return
@@ -662,7 +745,7 @@ class DriveSyncManager
           SyncKind.FOLDER -> {
             folderAdapter.fromJson(json)?.let {
               folderDao.upsert(it.toEntity())
-              remember(kind, it.id, fileId, json, null)
+              remember(kind, it.id, fileId, raw, null)
             }
           }
 
@@ -671,7 +754,7 @@ class DriveSyncManager
               // une note dont le dossier n'est pas (encore) là reste visible, sans dossier
               val folderId = payload.folderId?.takeIf { folderDao.get(it) != null }
               noteDao.upsert(payload.toEntity().copy(folderId = folderId))
-              remember(kind, payload.id, fileId, json, payload.body)
+              remember(kind, payload.id, fileId, raw, payload.body)
             }
           }
         }
@@ -699,10 +782,10 @@ class DriveSyncManager
       kind: SyncKind,
       id: String,
       remoteId: String,
-      json: String,
+      content: String,
       body: String?,
     ) {
-      syncStates.upsert(SyncStateEntity(nameOf(kind), id, PROVIDER_DRIVE, remoteId, sha256Hex(json), body, System.currentTimeMillis()))
+      syncStates.upsert(SyncStateEntity(nameOf(kind), id, PROVIDER_DRIVE, remoteId, sha256Hex(content), body, System.currentTimeMillis()))
     }
 
     private fun driveStore(token: String) = DriveStore(api, token, prefs, log)
