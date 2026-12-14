@@ -11,7 +11,9 @@ import com.squareup.moshi.JsonEncodingException
 import com.squareup.moshi.Moshi
 import dagger.hilt.android.qualifiers.ApplicationContext
 import fr.tzimmer.indexnotes.R
+import fr.tzimmer.indexnotes.data.attachments.AttachmentStore
 import fr.tzimmer.indexnotes.data.crypto.NoteVault
+import fr.tzimmer.indexnotes.data.local.AttachmentDao
 import fr.tzimmer.indexnotes.data.local.FolderDao
 import fr.tzimmer.indexnotes.data.local.NoteDao
 import fr.tzimmer.indexnotes.data.local.SyncStateDao
@@ -43,6 +45,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -95,6 +98,8 @@ class DriveSyncManager
     private val vault: NoteVault,
     private val envelopes: EnvelopeReader,
     private val syncStates: SyncStateDao,
+    private val attachmentDao: AttachmentDao,
+    private val attachmentStore: AttachmentStore,
     moshi: Moshi,
   ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -487,6 +492,7 @@ class DriveSyncManager
       val conflicts = plan.count { it is SyncAction.Conflict } - merged
       if (conflicts > 0) announcer.announce(context.resources.getQuantityString(R.plurals.sync_conflicts, conflicts, conflicts))
       if (merged > 0) announcer.announce(context.resources.getQuantityString(R.plurals.sync_merged, merged, merged))
+      syncAttachments(store, root, files, shared)
       if (auditRequested) {
         auditRequested = false
         checkFiles(store, root)
@@ -668,6 +674,7 @@ class DriveSyncManager
       val token = prefs.changesToken ?: return false
       if (prefs.pendingRemoteDeletes.isNotEmpty() || vault.wrappedToUpload() != null) return false
       if (folderDao.getAll().any { it.dirty } || noteDao.getAll().any { it.dirty }) return false
+      if (attachmentDao.getAll().any { it.remoteId == null || it.deletedAt != null }) return false
       val (changes, next) =
         try {
           store.changes(token)
@@ -703,6 +710,109 @@ class DriveSyncManager
         folderDao.markAllDirty()
         noteDao.markAllDirty()
         sync(manual = true)
+      }
+    }
+
+    /**
+     * The files joined to notes: each one its own Drive file, sent once (an attachment does not
+     * change), received when missing here, removed on both sides. Those of a locked note go
+     * encrypted with the vault key, name and type included. Shared folders keep theirs here.
+     */
+    private suspend fun syncAttachments(
+      store: DriveStore,
+      root: String,
+      files: List<RemoteFile>,
+      shared: Set<String>,
+    ) {
+      val remote = files.filter { it.properties[DriveApi.PROP_KIND] == KIND_ATTACHMENT }
+      val remoteIds = remote.mapNotNull { it.properties[DriveApi.PROP_ID] }.toSet()
+      val local = attachmentDao.getAll()
+      for (attachment in local) {
+        if ("${nameOf(SyncKind.NOTE)}:${attachment.noteId}" in shared) continue
+        when {
+          attachment.deletedAt != null -> {
+            attachment.remoteId?.let { store.delete(it) }
+            attachmentDao.delete(attachment.id)
+          }
+
+          attachment.remoteId == null -> {
+            sendAttachment(store, root, attachment)
+          }
+
+          attachment.id !in remoteIds -> {
+            // removed on another device
+            attachmentStore.forget(attachment.id)
+          }
+        }
+      }
+      val known = local.map { it.id }.toSet()
+      for (file in remote) {
+        val id = file.properties[DriveApi.PROP_ID] ?: continue
+        if (id in known) continue
+        receiveAttachment(store, file, id)
+      }
+    }
+
+    private suspend fun sendAttachment(
+      store: DriveStore,
+      root: String,
+      attachment: fr.tzimmer.indexnotes.data.local.AttachmentEntity,
+    ) {
+      val note = noteDao.get(attachment.noteId) ?: return
+      val file = attachmentStore.file(attachment.id)
+      if (file.exists().not()) return
+      if (note.locked && vault.hasKey().not()) {
+        waitingLocked++
+        return
+      }
+      val bytes = file.readBytes()
+      val properties =
+        mutableMapOf(
+          DriveApi.PROP_APP to DriveApi.APP_MARK,
+          DriveApi.PROP_KIND to KIND_ATTACHMENT,
+          DriveApi.PROP_ID to attachment.id,
+          PROP_NOTE to attachment.noteId,
+        )
+      val remoteId =
+        if (note.locked) {
+          properties[PROP_SEALED] = "1"
+          val inner = attachment.name + "\n" + attachment.mime + "\n" + Base64.getEncoder().encodeToString(bytes)
+          store.createBytes(
+            root,
+            "attachment-${attachment.id}",
+            properties,
+            vault.encrypt(attachment.id, inner).toByteArray(),
+            "application/octet-stream",
+          )
+        } else {
+          properties[PROP_NAME] = attachment.name.take(MAX_PROPERTY)
+          properties[PROP_MIME] = attachment.mime.take(MAX_PROPERTY)
+          store.createBytes(root, "attachment-${attachment.id}", properties, bytes, attachment.mime)
+        }
+      attachmentDao.upsert(attachment.copy(remoteId = remoteId))
+    }
+
+    private suspend fun receiveAttachment(
+      store: DriveStore,
+      file: RemoteFile,
+      id: String,
+    ) {
+      val noteId = file.properties[PROP_NOTE] ?: return
+      // the note comes first; its files at the next sync
+      if (noteDao.get(noteId) == null) return
+      val raw = store.readBytes(file.id)
+      if (file.properties[PROP_SEALED] == "1") {
+        val inner =
+          vault.decrypt(id, String(raw)) ?: run {
+            waitingLocked++
+            return
+          }
+        val (name, mime, data) = inner.split('\n', limit = 3).takeIf { it.size == 3 } ?: return
+        attachmentStore.receive(id, noteId, name, mime, Base64.getDecoder().decode(data), file.id)
+      } else {
+        val name = file.properties[PROP_NAME] ?: "fichier"
+        val mime = file.properties[PROP_MIME] ?: "application/octet-stream"
+        attachmentStore.receive(id, noteId, name, mime, raw, file.id)
       }
     }
 
@@ -822,6 +932,14 @@ class DriveSyncManager
     private companion object {
       const val CHANGE_DEBOUNCE_MS = 5_000L
       const val KIND_VAULT = "vault"
+      const val KIND_ATTACHMENT = "attachment"
+      const val PROP_NOTE = "noteId"
+      const val PROP_NAME = "name"
+      const val PROP_MIME = "mime"
+      const val PROP_SEALED = "sealed"
+
+      // Drive allows 124 bytes for a property, its name included
+      const val MAX_PROPERTY = 60
       const val PROVIDER_DRIVE = "gdrive"
       const val HTTP_NOT_FOUND = 404
       const val HTTP_UNAUTHORIZED = 401

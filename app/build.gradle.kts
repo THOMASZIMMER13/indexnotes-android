@@ -112,6 +112,7 @@ dependencies {
   // verrouillage d'une note : empreinte, visage ou code du téléphone
   implementation(libs.androidx.biometric)
   implementation(libs.bouncycastle.prov)
+  implementation(libs.mlkit.text.recognition)
 
   // le widget d'écran d'accueil : « Nouvelle note » et les notes épinglées
   implementation(libs.androidx.glance.appwidget)

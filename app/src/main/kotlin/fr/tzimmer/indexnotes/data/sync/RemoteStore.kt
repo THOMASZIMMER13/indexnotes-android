@@ -78,6 +78,16 @@ class DriveStore(
 
   suspend fun startPageToken(): String = api.startPageToken(token)
 
+  suspend fun createBytes(
+    folderId: String,
+    name: String,
+    properties: Map<String, String>,
+    bytes: ByteArray,
+    mime: String,
+  ): String = api.createBytes(token, folderId, name, properties, bytes, mime)
+
+  suspend fun readBytes(fileId: String): ByteArray = api.downloadBytes(token, fileId)
+
   suspend fun changes(pageToken: String) = api.changes(token, pageToken)
 
   /** The oldest "IndexNotes" folder; the others, made by two first connections at once, merged into it. */

@@ -256,6 +256,8 @@ fun SettingsScreen(
 
       SecuritySection()
 
+      GeminiSection()
+
       SectionHeader(stringResource(R.string.vault_section))
       Column(modifier = Modifier.padding(horizontal = 16.dp)) {
         Text(

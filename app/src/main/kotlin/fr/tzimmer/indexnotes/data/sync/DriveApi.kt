@@ -35,6 +35,44 @@ class DriveApi(
   private val changesAdapter = moshi.adapter(DriveChangeList::class.java)
   private val startTokenAdapter = moshi.adapter(DriveStartPageToken::class.java)
 
+  /** A new file of bytes (an attachment) in [parentId]; its id. */
+  suspend fun createBytes(
+    token: String,
+    parentId: String,
+    name: String,
+    properties: Map<String, String>,
+    bytes: ByteArray,
+    mime: String,
+  ): String {
+    val metadata = metadataJson(name = name, parentId = parentId, properties = properties)
+    val body =
+      MultipartBody
+        .Builder()
+        .setType(RELATED)
+        .addPart(metadata.toRequestBody(JSON))
+        .addPart(bytes.toRequestBody(mime.toMediaType()))
+        .build()
+    val request =
+      Request
+        .Builder()
+        .url(url("upload/drive/v3/files").addQueryParameter("uploadType", "multipart").fields("id").build())
+        .post(body)
+    return requireNotNull(fileAdapter.fromJson(execute(token, request))).id
+  }
+
+  /** The bytes of a file. */
+  suspend fun downloadBytes(
+    token: String,
+    fileId: String,
+  ): ByteArray =
+    withContext(Dispatchers.IO) {
+      val request = Request.Builder().url(url("drive/v3/files/$fileId").addQueryParameter("alt", "media").build()).get()
+      client.newCall(request.header("Authorization", "Bearer $token").build()).execute().use { response ->
+        if (response.isSuccessful.not()) throw DriveException(response.code, response.body.string().take(200))
+        response.body.bytes()
+      }
+    }
+
   /** Where the list of changes starts now: changes after this moment come after this token. */
   suspend fun startPageToken(token: String): String =
     requireNotNull(startTokenAdapter.fromJson(get(token, url("drive/v3/changes/startPageToken").fields("startPageToken")))).startPageToken

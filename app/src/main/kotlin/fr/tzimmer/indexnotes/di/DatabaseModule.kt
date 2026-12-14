@@ -9,6 +9,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import fr.tzimmer.indexnotes.data.local.AttachmentDao
 import fr.tzimmer.indexnotes.data.local.DATABASE_VERSION
 import fr.tzimmer.indexnotes.data.local.FolderDao
 import fr.tzimmer.indexnotes.data.local.IndexNotesDatabase
@@ -18,6 +19,7 @@ import fr.tzimmer.indexnotes.data.local.MIGRATION_3_4
 import fr.tzimmer.indexnotes.data.local.MIGRATION_4_5
 import fr.tzimmer.indexnotes.data.local.MIGRATION_5_6
 import fr.tzimmer.indexnotes.data.local.MIGRATION_6_7
+import fr.tzimmer.indexnotes.data.local.MIGRATION_7_8
 import fr.tzimmer.indexnotes.data.local.NoteDao
 import fr.tzimmer.indexnotes.data.local.NoteVersionDao
 import fr.tzimmer.indexnotes.data.local.SEARCH_CALLBACK
@@ -40,7 +42,7 @@ object DatabaseModule {
     copyBeforeMigration(context)
     return Room
       .databaseBuilder(context, IndexNotesDatabase::class.java, NAME)
-      .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+      .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
       .addCallback(VERSIONS_CALLBACK)
       .addCallback(SEARCH_CALLBACK)
       .setDriver(BundledSQLiteDriver())
@@ -62,6 +64,9 @@ object DatabaseModule {
 
   @Provides
   fun provideSearchDao(database: IndexNotesDatabase): SearchDao = database.searchDao()
+
+  @Provides
+  fun provideAttachmentDao(database: IndexNotesDatabase): AttachmentDao = database.attachmentDao()
 
   /**
    * Before a migration, the database is copied as it was (files/indexnotes-before-v6.db…): if

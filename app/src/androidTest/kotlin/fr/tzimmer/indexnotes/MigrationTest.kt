@@ -12,6 +12,7 @@ import fr.tzimmer.indexnotes.data.local.MIGRATION_3_4
 import fr.tzimmer.indexnotes.data.local.MIGRATION_4_5
 import fr.tzimmer.indexnotes.data.local.MIGRATION_5_6
 import fr.tzimmer.indexnotes.data.local.MIGRATION_6_7
+import fr.tzimmer.indexnotes.data.local.MIGRATION_7_8
 import fr.tzimmer.indexnotes.data.local.exactSearch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -68,7 +69,7 @@ class MigrationTest {
     val room =
       Room
         .databaseBuilder(context, IndexNotesDatabase::class.java, name)
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
         .setDriver(BundledSQLiteDriver())
         .build()
 

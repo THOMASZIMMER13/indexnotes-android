@@ -7,14 +7,14 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 /** The version of the database; a migration leads to it from each earlier one. */
-const val DATABASE_VERSION = 7
+const val DATABASE_VERSION = 8
 
 /**
  * La base locale : la source de vérité de l'app, qui fonctionne entièrement hors ligne.
  * Google Drive n'en est qu'une copie synchronisée.
  */
 @Database(
-  entities = [FolderEntity::class, NoteEntity::class, NoteVersionEntity::class, SyncStateEntity::class],
+  entities = [FolderEntity::class, NoteEntity::class, NoteVersionEntity::class, SyncStateEntity::class, AttachmentEntity::class],
   version = DATABASE_VERSION,
   exportSchema = true,
 )
@@ -28,6 +28,8 @@ abstract class IndexNotesDatabase : RoomDatabase() {
   abstract fun syncStateDao(): SyncStateDao
 
   abstract fun searchDao(): SearchDao
+
+  abstract fun attachmentDao(): AttachmentDao
 }
 
 /** Version 2 : les notes verrouillées. Les notes existantes restent déverrouillées. */

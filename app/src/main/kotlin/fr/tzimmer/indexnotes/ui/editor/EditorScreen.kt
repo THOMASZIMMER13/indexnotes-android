@@ -557,6 +557,11 @@ fun EditorScreen(
         )
       }
 
+      AttachmentsSection(
+        locked = locked,
+        onInsertText = { text -> viewModel.appendDictation(text) },
+      )
+
       NoteLinksSection(
         current = viewModel.current(),
         notes = allNotes,
