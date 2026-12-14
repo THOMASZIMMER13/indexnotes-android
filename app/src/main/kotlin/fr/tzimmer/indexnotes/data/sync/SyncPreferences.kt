@@ -14,6 +14,10 @@ data class Share(
   val folderId: String,
   val fileId: String,
   val owner: Boolean,
+  // this account can only read it ("lecture seule")
+  val readOnly: Boolean = false,
+  // its content is encrypted with a key of the folder
+  val sealed: Boolean = false,
 )
 
 /** Ce que la synchronisation retient : activée ou non, le dossier Drive, la dernière réussite. */
@@ -59,6 +63,11 @@ class SyncPreferences
       get() = prefs.getBoolean(KEY_FORMAT_2, false)
       set(value) = prefs.edit { putBoolean(KEY_FORMAT_2, value) }
 
+    /** The address of the Google account, written in encrypted shared folders. */
+    var accountEmail: String?
+      get() = prefs.getString(KEY_EMAIL, null)
+      set(value) = prefs.edit { putString(KEY_EMAIL, value) }
+
     /** The background sync every 15 minutes (on by default). */
     var backgroundEnabled: Boolean
       get() = prefs.getBoolean(KEY_BACKGROUND, true)
@@ -74,7 +83,13 @@ class SyncPreferences
       get() =
         prefs.getStringSet(KEY_SHARES, emptySet()).orEmpty().mapNotNull { line ->
           val parts = line.split('|')
-          if (parts.size == 3) Share(parts[0], parts[1], parts[2] == "owner") else null
+          if (parts.size >=
+            3
+          ) {
+            Share(parts[0], parts[1], parts[2] == "owner", parts.getOrNull(3) == "ro", parts.getOrNull(4) == "sealed")
+          } else {
+            null
+          }
         }
 
     private val _sharesFlow = MutableStateFlow(shares)
@@ -95,13 +110,18 @@ class SyncPreferences
     ) = prefs.edit { putStringSet(KEY_KNOWN + fileId, keys) }
 
     private fun saveShares(list: List<Share>) {
-      val lines = list.map { "${it.folderId}|${it.fileId}|${if (it.owner) "owner" else "guest"}" }.toSet()
+      val lines =
+        list
+          .map {
+            "${it.folderId}|${it.fileId}|${if (it.owner) "owner" else "guest"}|${if (it.readOnly) "ro" else "rw"}|${if (it.sealed) "sealed" else "plain"}"
+          }.toSet()
       prefs.edit { putStringSet(KEY_SHARES, lines) }
       _sharesFlow.value = list
     }
 
     private companion object {
       const val KEY_SHARES = "shares"
+      const val KEY_EMAIL = "account_email"
       const val KEY_CHANGES = "changes_token"
       const val KEY_FORMAT_2 = "write_format_2"
       const val KEY_BACKGROUND = "background_sync"

@@ -176,6 +176,7 @@ fun EditorScreen(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val allNotes by viewModel.allNotes.collectAsStateWithLifecycle()
+  val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()
   var linking by remember { mutableStateOf(false) }
   val untitledNote = stringResource(R.string.untitled_note)
 
@@ -409,7 +410,7 @@ fun EditorScreen(
       OutlinedTextField(
         value = title,
         onValueChange = viewModel::setTitle,
-        enabled = loaded,
+        enabled = loaded && readOnly.not(),
         singleLine = true,
         label = { Text(stringResource(R.string.editor_title_label)) },
         textStyle = MaterialTheme.typography.titleLarge,
@@ -548,6 +549,14 @@ fun EditorScreen(
         modifier = Modifier.padding(top = 4.dp),
       )
 
+      if (readOnly) {
+        Text(
+          stringResource(R.string.note_read_only),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(top = 8.dp),
+        )
+      }
+
       NoteLinksSection(
         current = viewModel.current(),
         notes = allNotes,
@@ -587,7 +596,7 @@ fun EditorScreen(
             bodyValue = value
             viewModel.setBody(value.text)
           },
-          enabled = loaded,
+          enabled = loaded && readOnly.not(),
           label = { Text(stringResource(R.string.editor_body_label)) },
           keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
           modifier =

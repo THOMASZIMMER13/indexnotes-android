@@ -227,8 +227,14 @@ class HomeViewModel
     fun shareFolder(
       folderId: String,
       email: String,
+      readOnly: Boolean,
       onDone: (String?, String?) -> Unit,
-    ) = sync.shareFolder(folderId, email, onDone)
+    ) = sync.shareFolder(folderId, email, readOnly, onDone)
+
+    fun encryptShare(
+      share: Share,
+      onDone: (Unit?, String?) -> Unit,
+    ) = sync.encryptShare(share, onDone)
 
     fun listAccess(
       share: Share,

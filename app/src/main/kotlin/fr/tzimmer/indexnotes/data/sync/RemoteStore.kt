@@ -52,9 +52,11 @@ interface RemoteStore {
 
 /** A store whose files can be shared with other people (Google Drive). */
 interface SharingStore : RemoteStore {
+  /** [readOnly]: the person can read the folder, not change it. */
   suspend fun share(
     fileId: String,
     email: String,
+    readOnly: Boolean,
   )
 
   suspend fun permissions(fileId: String): List<DrivePermission>
@@ -131,7 +133,12 @@ class DriveStore(
   override suspend fun share(
     fileId: String,
     email: String,
-  ) = api.share(token, fileId, email)
+    readOnly: Boolean,
+  ) = api.share(token, fileId, email, if (readOnly) "reader" else "writer")
+
+  suspend fun accountEmail(): String? = api.accountEmail(token)
+
+  suspend fun canEdit(fileId: String): Boolean = api.canEdit(token, fileId)
 
   override suspend fun permissions(fileId: String) = api.permissions(token, fileId)
 

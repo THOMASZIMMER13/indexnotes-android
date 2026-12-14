@@ -203,10 +203,21 @@ class DriveApi(
     token: String,
     fileId: String,
     email: String,
+    role: String = "writer",
   ) {
-    val body = """{"type":"user","role":"writer","emailAddress":"${escape(email)}"}""".toRequestBody(JSON)
+    val body = """{"type":"user","role":"$role","emailAddress":"${escape(email)}"}""".toRequestBody(JSON)
     execute(token, Request.Builder().url(url("drive/v3/files/$fileId/permissions").fields("id").build()).post(body))
   }
+
+  /** The address of the Google account of this token. */
+  suspend fun accountEmail(token: String): String? =
+    EMAIL.find(get(token, url("drive/v3/about").fields("user(emailAddress)")))?.groupValues?.get(1)
+
+  /** Whether this account can change the file (false for "lecture seule"). */
+  suspend fun canEdit(
+    token: String,
+    fileId: String,
+  ): Boolean = CAN_EDIT.containsMatchIn(get(token, url("drive/v3/files/$fileId").fields("capabilities(canEdit)")))
 
   private fun url(path: String): HttpUrl.Builder = "$baseUrl/$path".toHttpUrl().newBuilder()
 
@@ -274,3 +285,6 @@ class DriveApi(
     private val RELATED = "multipart/related".toMediaType()
   }
 }
+
+private val EMAIL = Regex("\"emailAddress\"\\s*:\\s*\"([^\"]+)\"")
+private val CAN_EDIT = Regex("\"canEdit\"\\s*:\\s*true")

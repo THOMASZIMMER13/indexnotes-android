@@ -6,6 +6,8 @@ import com.squareup.moshi.JsonDataException
 import com.squareup.moshi.Moshi
 import dagger.hilt.android.qualifiers.ApplicationContext
 import fr.tzimmer.indexnotes.R
+import fr.tzimmer.indexnotes.data.crypto.DeviceKeys
+import fr.tzimmer.indexnotes.data.crypto.SharedCrypto
 import fr.tzimmer.indexnotes.data.local.FolderDao
 import fr.tzimmer.indexnotes.data.local.FolderEntity
 import fr.tzimmer.indexnotes.data.local.NoteDao
@@ -32,6 +34,19 @@ data class SharedPayload(
   val notes: List<NotePayload> = emptyList(),
 )
 
+/** A shared file as read: its content and, when it is encrypted, the file and its key. */
+private class Opened(
+  val payload: SharedPayload,
+  val sealed: SharedSealedFile?,
+  val key: ByteArray?,
+)
+
+/** An encrypted shared folder this phone has no key for yet; [listed]: it already asked for one. */
+class SharedKeyPending(
+  val rootId: String,
+  val listed: Boolean,
+) : IOException("Waiting for the key of an encrypted shared folder")
+
 /**
  * Shared folders. With the `drive.file` scope a person only reaches the files the app created
  * or that they picked once, so a whole shared folder lives in a single file. Its items are
@@ -49,9 +64,11 @@ class SharedFolders
     private val log: AppLog,
     private val repository: NotesRepository,
     private val announcer: Announcer,
+    private val deviceKeys: DeviceKeys,
     moshi: Moshi,
   ) {
     private val adapter = moshi.adapter(SharedPayload::class.java)
+    private val sealedAdapter = moshi.adapter(SharedSealedFile::class.java)
 
     /** Syncs every shared folder; returns the keys of the items the personal sync must ignore. */
     suspend fun syncAll(
@@ -70,6 +87,12 @@ class SharedFolders
         try {
           sync(store, share)
           excluded += keysOf(share.folderId)
+        } catch (error: SharedKeyPending) {
+          // encrypted, and no key here yet: this phone asks for it once, another one sends it
+          excluded += keysOf(share.folderId)
+          if (error.listed.not() && addMe(store, share.fileId)) {
+            announcer.announce(context.getString(R.string.share_key_waiting, folderDao.get(share.folderId)?.name.orEmpty()))
+          }
         } catch (error: DriveException) {
           if (error.code != HTTP_NOT_FOUND && error.code != HTTP_FORBIDDEN) throw error
           // the owner stopped sharing: what is on this phone stays, as ordinary folders
@@ -115,7 +138,14 @@ class SharedFolders
       store: RemoteStore,
       fileId: String,
     ): String {
-      val payload = read(store, fileId)
+      val payload =
+        try {
+          read(store, fileId).payload
+        } catch (pending: SharedKeyPending) {
+          if (prefs.shares.none { it.fileId == fileId }) prefs.putShare(Share(pending.rootId, fileId, owner = false, sealed = true))
+          if (pending.listed.not()) addMe(store, fileId)
+          return context.getString(R.string.share_sealed_joined)
+        }
       if (prefs.shares.none { it.fileId == fileId }) {
         val share = Share(payload.rootId, fileId, owner = false)
         prefs.putShare(share)
@@ -165,7 +195,8 @@ class SharedFolders
       share: Share,
     ): Boolean {
       val version = store.version(share.fileId)
-      var payload = read(store, share.fileId)
+      val opened = read(store, share.fileId)
+      var payload = opened.payload
       val known = prefs.knownItems(share.fileId)
       val purged = prefs.pendingRemoteDeletes
 
@@ -222,28 +253,183 @@ class SharedFolders
       }
 
       val result = payloadOf(share.folderId, sentFolders.values.toList(), sentNotes.values.toList())
-      if (changed) {
+      // "lecture seule": what changed here stays on this phone
+      val canEdit = (store as? DriveStore)?.canEdit(share.fileId) ?: true
+      updateFlags(share, readOnly = canEdit.not(), sealed = opened.sealed != null)
+      val sealed = opened.sealed
+      var members = sealed?.members
+      if (sealed != null && canEdit && sealed.members.any { it.waiting(sealed.keyVersion) }) {
+        val wrapped = wrapWaiting(sealed.members, requireNotNull(opened.key), sealed.keyVersion, allowedEmails(store, share))
+        if (wrapped != sealed.members) {
+          members = wrapped
+          changed = true
+        }
+      }
+      if (changed && canEdit) {
         if (store.version(share.fileId) != version) return false
-        store.write(share.fileId, properties(share.folderId), adapter.toJson(result))
+        val text = adapter.toJson(result)
+        val content =
+          if (sealed == null) {
+            text
+          } else {
+            sealedAdapter.toJson(
+              sealed.copy(members = requireNotNull(members), payload = SharedCrypto.seal(requireNotNull(opened.key), sealed.rootId, text)),
+            )
+          }
+        store.write(share.fileId, properties(share.folderId), content)
         for ((kind, id) in uploaded) {
           val updatedAt = if (kind == SyncKind.FOLDER) folderById.getValue(id).updatedAt else noteById.getValue(id).updatedAt
           markClean(kind, id, updatedAt)
         }
       }
-      remember(share, result)
+      remember(share, if (canEdit) result else payload)
       return true
     }
 
     private suspend fun read(
       store: RemoteStore,
       fileId: String,
-    ): SharedPayload {
-      val json = envelopes.unwrap(store.read(fileId)) ?: throw IOException("Shared folder written by a newer version")
-      return try {
+    ): Opened {
+      val raw = store.read(fileId)
+      if (raw.startsWith(SEALED_START)) return openSealed(raw)
+      val json = envelopes.unwrap(raw) ?: throw IOException("Shared folder written by a newer version")
+      return Opened(parse(json), null, null)
+    }
+
+    private fun parse(json: String): SharedPayload =
+      try {
         requireNotNull(adapter.fromJson(json))
       } catch (error: JsonDataException) {
         throw IOException("Not an IndexNotes shared folder", error)
       }
+
+    /** An encrypted shared folder, opened with the key wrapped for this phone. */
+    private fun openSealed(raw: String): Opened {
+      val file =
+        try {
+          sealedAdapter.fromJson(raw)
+        } catch (error: JsonDataException) {
+          null
+        } ?: throw IOException("Encrypted shared folder unreadable")
+      val pair = deviceKeys.keyPair()
+      val mine = SharedCrypto.encode(pair.publicKey)
+      val me = file.members.firstOrNull { it.device == deviceKeys.deviceId && it.publicKey == mine }
+      val key =
+        me
+          ?.takeIf { it.waiting(file.keyVersion).not() }
+          ?.wrapped
+          ?.let { SharedCrypto.unwrap(pair, it) }
+          ?: throw SharedKeyPending(file.rootId, listed = me != null)
+      val json = SharedCrypto.open(key, file.rootId, file.payload) ?: throw IOException("Encrypted shared folder damaged")
+      return Opened(parse(json), file, key)
+    }
+
+    /** This phone asks for the key: its public key goes in the file, waiting for another device. */
+    private suspend fun addMe(
+      store: RemoteStore,
+      fileId: String,
+    ): Boolean {
+      val drive = store as? DriveStore ?: return false
+      val email = accountEmail(drive) ?: return false
+      repeat(ATTEMPTS) {
+        val version = store.version(fileId)
+        val file = runCatching { sealedAdapter.fromJson(store.read(fileId)) }.getOrNull() ?: return false
+        val pair = deviceKeys.keyPair()
+        val me = SharedMember(deviceKeys.deviceId, email, SharedCrypto.encode(pair.publicKey))
+        val members = file.members.filterNot { it.device == me.device } + me
+        if (store.version(fileId) != version) return@repeat
+        try {
+          store.write(fileId, properties(file.rootId), sealedAdapter.toJson(file.copy(members = members)))
+        } catch (error: DriveException) {
+          if (error.code != HTTP_FORBIDDEN) throw error
+          // read only: this phone cannot ask for the key itself
+          announcer.announce(context.getString(R.string.share_sealed_read_only))
+          return false
+        }
+        return true
+      }
+      return false
+    }
+
+    /** The owner encrypts a shared folder: a new folder key, given first to this phone. */
+    suspend fun encrypt(
+      store: RemoteStore,
+      share: Share,
+    ) {
+      val drive = store as? DriveStore ?: throw IOException("Google Drive needed")
+      val email = accountEmail(drive) ?: throw IOException("Google account unknown")
+      repeat(ATTEMPTS) {
+        val version = store.version(share.fileId)
+        val opened = read(store, share.fileId)
+        if (opened.sealed != null) return
+        val key = SharedCrypto.newFolderKey()
+        val pair = deviceKeys.keyPair()
+        val me = SharedMember(deviceKeys.deviceId, email, SharedCrypto.encode(pair.publicKey), SharedCrypto.wrapFor(pair.publicKey, key), 1)
+        val file =
+          SharedSealedFile(
+            rootId = share.folderId,
+            keyVersion = 1,
+            members = listOf(me),
+            payload = SharedCrypto.seal(key, share.folderId, adapter.toJson(opened.payload)),
+          )
+        if (store.version(share.fileId) != version) return@repeat
+        store.write(share.fileId, properties(share.folderId), sealedAdapter.toJson(file))
+        updateFlags(share, readOnly = false, sealed = true)
+        return
+      }
+      throw IOException("Shared folder busy")
+    }
+
+    /** After someone lost access to an encrypted folder: a new key, for the others only. */
+    suspend fun rotateKey(
+      store: RemoteStore,
+      share: Share,
+      removedEmail: String,
+    ) {
+      repeat(ATTEMPTS) {
+        val version = store.version(share.fileId)
+        val opened = read(store, share.fileId)
+        val sealed = opened.sealed ?: return
+        val newKey = SharedCrypto.newFolderKey()
+        val newVersion = sealed.keyVersion + 1
+        val file =
+          sealed.copy(
+            keyVersion = newVersion,
+            members = rotateMembers(sealed.members, removedEmail, newKey, newVersion),
+            payload = SharedCrypto.seal(newKey, sealed.rootId, adapter.toJson(opened.payload)),
+          )
+        if (store.version(share.fileId) != version) return@repeat
+        store.write(share.fileId, properties(share.folderId), sealedAdapter.toJson(file))
+        return
+      }
+      throw IOException("Shared folder busy")
+    }
+
+    private fun updateFlags(
+      share: Share,
+      readOnly: Boolean,
+      sealed: Boolean,
+    ) {
+      val current = prefs.shares.firstOrNull { it.fileId == share.fileId } ?: share
+      if (current.readOnly != readOnly || current.sealed != sealed) prefs.putShare(current.copy(readOnly = readOnly, sealed = sealed))
+    }
+
+    private suspend fun accountEmail(drive: DriveStore): String? =
+      prefs.accountEmail ?: drive.accountEmail()?.also { prefs.accountEmail = it }
+
+    /** The people the folder is shared with, owner included: only their devices receive the key. */
+    private suspend fun allowedEmails(
+      store: RemoteStore,
+      share: Share,
+    ): Set<String> {
+      val people =
+        try {
+          (store as? SharingStore)?.permissions(share.fileId).orEmpty()
+        } catch (error: DriveException) {
+          emptyList()
+        }
+      val mine = (store as? DriveStore)?.let { accountEmail(it) }
+      return (people.mapNotNull { it.emailAddress } + listOfNotNull(mine)).map { it.lowercase() }.toSet()
     }
 
     private suspend fun apply(
@@ -355,6 +541,7 @@ class SharedFolders
 
     private companion object {
       const val KIND_SHARED = "shared"
+      val SEALED_START = "{\"format\":$ENVELOPE_FORMAT,\"kind\":\"$SEALED_SHARE_KIND\""
       const val ATTEMPTS = 3
       const val HTTP_FORBIDDEN = 403
       const val HTTP_NOT_FOUND = 404

@@ -554,14 +554,11 @@ fun HomeScreen(
     }
 
     is HomeDialog.ShareFolder -> {
-      TextInputDialog(
-        title = stringResource(R.string.share_title, current.node.folder.name),
-        label = stringResource(R.string.share_email),
-        initial = "",
-        confirmLabel = stringResource(R.string.action_share_folder),
-        onConfirm = { email ->
+      ShareFolderDialog(
+        folderName = current.node.folder.name,
+        onConfirm = { email, readOnly ->
           announce(resources.getString(R.string.share_in_progress))
-          viewModel.shareFolder(current.node.folder.id, email) { fileId, error ->
+          viewModel.shareFolder(current.node.folder.id, email, readOnly) { fileId, error ->
             if (fileId != null) {
               announce(resources.getString(R.string.share_done, email.trim()))
               sendInvitation(fileId)
@@ -580,6 +577,27 @@ fun HomeScreen(
         folderName = current.name,
         load = { onDone -> viewModel.listAccess(current.share, onDone) },
         onRemove = { person -> dialog = HomeDialog.RemoveAccess(current.share, current.name, person) },
+        onEncrypt =
+          if (current.share.owner && current.share.sealed.not()) {
+            {
+              dialog = null
+              announce(resources.getString(R.string.share_encrypting))
+              viewModel.encryptShare(current.share) { _, error ->
+                announce(
+                  if (error ==
+                    null
+                  ) {
+                    resources.getString(R.string.share_encrypted, current.name)
+                  } else {
+                    resources.getString(R.string.share_failed, error)
+                  },
+                )
+              }
+            }
+          } else {
+            null
+          },
+        sealed = current.share.sealed,
         onDismiss = { dialog = null },
       )
     }

@@ -57,6 +57,8 @@ fun AccessDialog(
   load: (onDone: (List<DrivePermission>?, String?) -> Unit) -> Unit,
   onRemove: (DrivePermission) -> Unit,
   onDismiss: () -> Unit,
+  onEncrypt: (() -> Unit)? = null,
+  sealed: Boolean = false,
 ) {
   var people by remember { mutableStateOf<List<DrivePermission>?>(null) }
   var error by remember { mutableStateOf<String?>(null) }
@@ -96,6 +98,16 @@ fun AccessDialog(
             ) { Text(stringResource(R.string.access_remove)) }
           }
           HorizontalDivider()
+        }
+        Text(
+          stringResource(if (sealed) R.string.share_is_encrypted else R.string.share_is_plain),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(top = 12.dp),
+        )
+        if (onEncrypt != null) {
+          TextButton(onClick = onEncrypt, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.share_encrypt), modifier = Modifier.fillMaxWidth())
+          }
         }
       }
     },

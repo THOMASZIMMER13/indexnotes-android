@@ -10,12 +10,14 @@ import fr.tzimmer.indexnotes.data.crypto.VaultStatus
 import fr.tzimmer.indexnotes.data.local.NoteVersionEntity
 import fr.tzimmer.indexnotes.data.repository.NoteContent
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
+import fr.tzimmer.indexnotes.data.sync.SyncPreferences
 import fr.tzimmer.indexnotes.domain.EditHistory
 import fr.tzimmer.indexnotes.domain.FolderNode
 import fr.tzimmer.indexnotes.domain.Note
 import fr.tzimmer.indexnotes.domain.TagCount
 import fr.tzimmer.indexnotes.domain.addChecklistItem
 import fr.tzimmer.indexnotes.domain.folderTree
+import fr.tzimmer.indexnotes.domain.folderWithDescendants
 import fr.tzimmer.indexnotes.domain.tagCounts
 import fr.tzimmer.indexnotes.domain.toggleChecklistItem
 import kotlinx.coroutines.Job
@@ -47,6 +49,7 @@ class EditorViewModel
     private val repository: NotesRepository,
     private val vault: NoteVault,
     autoLock: AutoLock,
+    syncPreferences: SyncPreferences,
   ) : ViewModel() {
     /** Locked notes go to Drive encrypted (otherwise they stay on this phone). */
     fun encryptionReady(): Boolean = vault.status.value == VaultStatus.READY
@@ -76,6 +79,12 @@ class EditorViewModel
 
     private val _folderId = MutableStateFlow<String?>(null)
     val folderId: StateFlow<String?> = _folderId.asStateFlow()
+
+    /** The note is in a folder shared with this account in "lecture seule". */
+    val readOnly: StateFlow<Boolean> =
+      combine(syncPreferences.sharesFlow, repository.folders, _folderId) { shares, folders, folderId ->
+        folderId != null && shares.any { it.readOnly && folderId in folderWithDescendants(it.folderId, folders) }
+      }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), false)
 
     /** Every note, for the links ("[[Titre]]") and the notes that mention this one. */
     val allNotes: StateFlow<List<Note>> =

@@ -180,13 +180,20 @@ class DriveSyncManager
     fun shareFolder(
       folderId: String,
       email: String,
+      readOnly: Boolean,
       onDone: (fileId: String?, error: String?) -> Unit,
     ) = shareAction(onDone) { store ->
       val root = store.root()
       val share = sharedFolders.create(store, root, folderId)
-      store.share(share.fileId, email.trim())
+      store.share(share.fileId, email.trim(), readOnly)
       share.fileId
     }
+
+    /** The owner encrypts a shared folder; the other devices receive its key as they sync. */
+    fun encryptShare(
+      share: Share,
+      onDone: (Unit?, String?) -> Unit,
+    ) = shareAction(onDone) { store -> sharedFolders.encrypt(store, share) }
 
     /** Opens the shared file the Google picker just granted; [onDone] receives the folder name. */
     fun joinShare(
@@ -216,7 +223,12 @@ class DriveSyncManager
       share: Share,
       permissionId: String,
       onDone: (Unit?, String?) -> Unit,
-    ) = shareAction(onDone, syncAfter = false) { store -> store.removePermission(share.fileId, permissionId) }
+    ) = shareAction(onDone, syncAfter = false) { store ->
+      val email = store.permissions(share.fileId).firstOrNull { it.id == permissionId }?.emailAddress
+      store.removePermission(share.fileId, permissionId)
+      // an encrypted folder gets a new key, which the person who left does not receive
+      if (email != null) sharedFolders.rotateKey(store, share, email)
+    }
 
     /**
      * The background sync, under the same lock as the others. False: to try again later (no

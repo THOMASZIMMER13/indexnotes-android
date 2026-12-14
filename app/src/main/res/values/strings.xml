@@ -480,4 +480,16 @@
     <string name="link_search">Chercher une note</string>
     <string name="link_new_title">Lien vers « %1$s », note à créer</string>
     <string name="link_inserted">Lien vers « %1$s » inséré</string>
+    <string name="share_role_writer">Peut lire et modifier</string>
+    <string name="share_role_reader">Lecture seule</string>
+    <string name="share_role_detail">En lecture seule, la personne voit les notes sans pouvoir les changer. Un dossier chiffré demande « Peut lire et modifier » pour que son téléphone reçoive la clé.</string>
+    <string name="share_encrypt">Chiffrer ce dossier partagé</string>
+    <string name="share_encrypting">Chiffrement du dossier partagé…</string>
+    <string name="share_encrypted">« %1$s » est chiffré. Les autres participants reçoivent la clé à leur prochaine synchronisation, s\'ils ont cette version d\'IndexNotes.</string>
+    <string name="share_is_encrypted">Dossier chiffré : Google ne peut pas lire son contenu. Retirer un accès change la clé.</string>
+    <string name="share_is_plain">Dossier non chiffré : son contenu est lisible sur Google Drive.</string>
+    <string name="share_key_waiting">Dossier partagé « %1$s » chiffré : en attente de la clé, qu\'un autre participant enverra à sa prochaine synchronisation</string>
+    <string name="share_sealed_joined">dossier chiffré, en attente de la clé</string>
+    <string name="share_sealed_read_only">Dossier chiffré partagé en lecture seule : demande au propriétaire l\'accès en modification pour recevoir la clé</string>
+    <string name="note_read_only">Lecture seule : cette note est dans un dossier partagé que tu ne peux pas modifier.</string>
 </resources>
