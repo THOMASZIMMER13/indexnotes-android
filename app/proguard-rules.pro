@@ -9,3 +9,5 @@
 # Bouncy Castle (Argon2id): JDK classes absent on Android, never reached by the app
 -dontwarn javax.naming.**
 
+# Whisper: the native functions are found by their class and method names
+-keep class fr.tzimmer.indexnotes.data.whisper.WhisperNative { native <methods>; }

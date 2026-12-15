@@ -532,4 +532,26 @@
     <string name="gemini_clear">Supprimer la clé</string>
     <string name="gemini_saved">Clé Gemini enregistrée</string>
     <string name="gemini_cleared">Clé Gemini supprimée</string>
+    <string name="attachment_transcribe_here">Transcrire sur le téléphone</string>
+    <string name="attachment_transcribing_here">Transcription sur le téléphone en cours, cela peut prendre un moment…</string>
+    <string name="whisper_section">Transcription sur le téléphone (Whisper)</string>
+    <string name="whisper_detail">Les notes vocales sont transcrites sur le téléphone, sans rien envoyer, notes verrouillées comprises. Choisis un modèle et télécharge-le une fois : plus il est gros, plus il est précis et lent.</string>
+    <string name="whisper_unavailable">La transcription sur le téléphone demande un processeur ARM 64 bits : elle n\'est pas disponible sur cet appareil.</string>
+    <string name="whisper_tiny">Très rapide (Tiny)</string>
+    <string name="whisper_base">Rapide (Base)</string>
+    <string name="whisper_small">Précis (Small)</string>
+    <string name="whisper_large">Très précis (Large v3 Turbo)</string>
+    <string name="whisper_absent">non téléchargé</string>
+    <string name="whisper_ready">téléchargé</string>
+    <string name="whisper_downloading">téléchargement : %1$d %%</string>
+    <string name="whisper_failed">échec du téléchargement : %1$s</string>
+    <string name="whisper_wifi_needed">en attente du Wi-Fi : active les données mobiles plus bas pour télécharger quand même</string>
+    <string name="whisper_download">Télécharger</string>
+    <string name="whisper_cancel">Annuler le téléchargement</string>
+    <string name="whisper_delete">Supprimer le modèle</string>
+    <string name="whisper_started">Téléchargement de %1$s lancé</string>
+    <string name="whisper_done">%1$s</string>
+    <string name="whisper_deleted">%1$s supprimé</string>
+    <string name="whisper_chosen">%1$s utilisé pour transcrire</string>
+    <string name="whisper_mobile_data">Télécharger aussi sur les données mobiles</string>
 </resources>

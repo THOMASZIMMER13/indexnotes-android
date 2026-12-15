@@ -6,6 +6,9 @@ plugins {
   id("org.jmailen.kotlinter") version "5.7.0"
 }
 
+// whisper.cpp needs the NDK: built on the CI (or with -Pwhisper), not for a quick local check
+val withWhisper = System.getenv("CI") != null || project.hasProperty("whisper")
+
 android {
   namespace = "fr.tzimmer.indexnotes"
   compileSdk = 37
@@ -22,6 +25,25 @@ android {
 
     // the commit this APK was built from (GitHub's on the CI, "dev" locally)
     buildConfigField("String", "GIT_SHA", "\"${System.getenv("GITHUB_SHA") ?: "dev"}\"")
+
+    // Whisper (whisper.cpp) for 64-bit ARM phones only; the other libraries keep all processors
+    if (withWhisper) {
+      externalNativeBuild {
+        cmake {
+          abiFilters += "arm64-v8a"
+          arguments += listOf("-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_static")
+        }
+      }
+    }
+  }
+
+  if (withWhisper) {
+    externalNativeBuild {
+      cmake {
+        path = file("src/main/cpp/CMakeLists.txt")
+        version = "3.22.1"
+      }
+    }
   }
 
   // The release key comes from the CI's secrets (RELEASE_STORE_FILE and the others); without

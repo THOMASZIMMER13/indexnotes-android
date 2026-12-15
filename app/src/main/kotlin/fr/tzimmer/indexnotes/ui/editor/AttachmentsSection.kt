@@ -55,6 +55,8 @@ import fr.tzimmer.indexnotes.data.attachments.AttachmentStore
 import fr.tzimmer.indexnotes.data.attachments.AttachmentTooLarge
 import fr.tzimmer.indexnotes.data.attachments.ImageText
 import fr.tzimmer.indexnotes.data.local.AttachmentEntity
+import fr.tzimmer.indexnotes.data.whisper.WhisperModels
+import fr.tzimmer.indexnotes.data.whisper.WhisperNative
 import fr.tzimmer.indexnotes.ui.common.ConfirmDialog
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
 import kotlinx.coroutines.CancellationException
@@ -62,6 +64,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -90,11 +93,24 @@ class AttachmentsViewModel
     private val imageText: ImageText,
     private val gemini: GeminiClient,
     geminiKey: GeminiKey,
+    private val whisper: WhisperModels,
   ) : ViewModel() {
     private val noteId: String = checkNotNull(savedStateHandle.get<String>("noteId"))
 
     val attachments: StateFlow<List<AttachmentEntity>> =
       store.observe(noteId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
+    /** A Whisper model is downloaded: voice notes can be written out on the phone. */
+    val whisperReady: StateFlow<Boolean> =
+      whisper.states
+        .map { WhisperNative.available && whisper.usable() != null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), false)
+
+    /** A voice note written out on the phone by Whisper: nothing leaves it. */
+    fun transcribeHere(
+      attachment: AttachmentEntity,
+      onDone: (AttachmentOutcome) -> Unit,
+    ) = runLong(onDone) { whisper.transcribe(store.file(attachment.id)) }
 
     /** A Gemini key is saved: transcription of voice notes is offered. */
     val geminiReady: StateFlow<Boolean> = geminiKey.present
@@ -232,6 +248,7 @@ fun AttachmentsSection(
   val attachments by viewModel.attachments.collectAsStateWithLifecycle()
   val recording by viewModel.recording.collectAsStateWithLifecycle()
   val geminiReady by viewModel.geminiReady.collectAsStateWithLifecycle()
+  val whisperReady by viewModel.whisperReady.collectAsStateWithLifecycle()
   val announce = rememberAnnouncer()
   val resources = LocalResources.current
   val context = LocalContext.current
@@ -329,6 +346,18 @@ fun AttachmentsSection(
             },
             modifier = Modifier.heightIn(min = 48.dp),
           ) { Text(stringResource(R.string.attachment_read_text)) }
+        }
+        // on the phone: also for a locked note, nothing is sent
+        if (attachment.mime.startsWith("audio/") && whisperReady) {
+          TextButton(
+            enabled = working.not(),
+            onClick = {
+              working = true
+              announce(resources.getString(R.string.attachment_transcribing_here))
+              viewModel.transcribeHere(attachment, onOutcome)
+            },
+            modifier = Modifier.heightIn(min = 48.dp),
+          ) { Text(stringResource(R.string.attachment_transcribe_here)) }
         }
         // never for a locked note: its content does not leave the phone
         if (attachment.mime.startsWith("audio/") && geminiReady && locked.not()) {

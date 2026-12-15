@@ -256,6 +256,8 @@ fun SettingsScreen(
 
       SecuritySection()
 
+      WhisperSection()
+
       GeminiSection()
 
       SectionHeader(stringResource(R.string.vault_section))
