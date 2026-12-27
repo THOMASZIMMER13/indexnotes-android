@@ -141,6 +141,16 @@ class NotesRepository
       noteDao.setContent(id, title, body, clock())
     }
 
+    /** The note a recovered recording belongs to: if it was deleted for good meanwhile, a new one holds it. */
+    suspend fun ensureNote(
+      id: String,
+      title: String,
+    ) {
+      if (noteDao.get(id) != null) return
+      val now = clock()
+      noteDao.upsert(NoteEntity(id = id, folderId = null, title = title, body = "", createdAt = now, updatedAt = now))
+    }
+
     /** Garde [note] telle quelle dans une nouvelle note « (conflit) », dans le même dossier. */
     suspend fun keepConflictCopy(note: NoteEntity): String {
       val now = clock()
@@ -251,7 +261,7 @@ class NotesRepository
      */
     suspend fun discardIfEmpty(id: String) {
       val note = noteDao.get(id) ?: return
-      if (note.title.isBlank() && note.body.isBlank()) purgeNote(id)
+      if (note.title.isBlank() && note.body.isBlank() && attachments.isUsedBy(id).not()) purgeNote(id)
     }
 
     /** « Supprimés récemment » : les dossiers, puis les notes, les plus récents d'abord. */

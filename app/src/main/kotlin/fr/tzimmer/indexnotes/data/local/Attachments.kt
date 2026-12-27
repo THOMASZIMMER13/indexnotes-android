@@ -39,6 +39,10 @@ interface AttachmentDao {
   @Query("SELECT * FROM attachments")
   suspend fun getAll(): List<AttachmentEntity>
 
+  /** The files to send to Drive, or to remove from it. */
+  @Query("SELECT count(*) FROM attachments WHERE remoteId IS NULL OR deletedAt IS NOT NULL")
+  fun observePendingCount(): Flow<Int>
+
   @Query("SELECT * FROM attachments WHERE id = :id")
   suspend fun get(id: String): AttachmentEntity?
 

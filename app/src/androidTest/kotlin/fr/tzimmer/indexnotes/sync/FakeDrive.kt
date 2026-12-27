@@ -36,6 +36,9 @@ class FakeDrive(
   var failAfterwards = false
   var requests = 0
 
+  /** A file with this name is refused, as Drive does for a wrong request. */
+  var refused: String? = null
+
   /** Called at each file read: what the user does while a sync is running. */
   var onRead: (suspend () -> Unit)? = null
 
@@ -100,6 +103,7 @@ class FakeDrive(
     bytes: ByteArray,
     mime: String,
   ) = request {
+    if (refused != null && properties["name"] == refused) throw DriveException(400, "Bad request")
     val id = "file-${next++}"
     put(id, name, properties, bytes, 1)
     id

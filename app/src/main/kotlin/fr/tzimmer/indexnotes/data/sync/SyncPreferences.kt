@@ -98,6 +98,14 @@ class SyncPreferences
       get() = prefs.getBoolean(KEY_FORMAT_2, false)
       set(value) = prefs.edit { putBoolean(KEY_FORMAT_2, value) }
 
+    /** Where Drive receives a big file being sent ([key]), to go on after a lost network. */
+    fun uploadAddress(key: String): String? = prefs.getString(KEY_UPLOAD + key, null)
+
+    fun setUploadAddress(
+      key: String,
+      address: String?,
+    ) = prefs.edit { if (address == null) remove(KEY_UPLOAD + key) else putString(KEY_UPLOAD + key, address) }
+
     /** A note is on its way out of a shared folder: the next sync reads everything. */
     var sharedPending: Boolean
       get() = prefs.getBoolean(KEY_SHARED_PENDING, false)
@@ -165,6 +173,7 @@ class SyncPreferences
       const val KEY_ACCOUNT = "synced_account"
       const val KEY_CHECK_ACCOUNT = "check_account"
       const val KEY_CHANGES = "changes_token"
+      const val KEY_UPLOAD = "upload_"
       const val KEY_SHARED_PENDING = "shared_pending"
       const val KEY_FORMAT_2 = "write_format_2"
       const val KEY_BACKGROUND = "background_sync"

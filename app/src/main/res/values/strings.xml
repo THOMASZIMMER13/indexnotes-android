@@ -534,7 +534,28 @@
     <string name="recording_start">Enregistrer une note vocale</string>
     <string name="recording_stop">Arrêter l\'enregistrement</string>
     <string name="recording_started">Enregistrement en cours</string>
-    <string name="recording_saved">« %1$s » enregistrée</string>
+    <string name="recording_saved">« %1$s » enregistrée, %2$s</string>
+    <string name="recording_running">Enregistrement en cours : %1$s</string>
+    <string name="recording_running_elsewhere">Enregistrement en cours dans une autre note : %1$s</string>
+    <string name="recording_channel">Enregistrement vocal</string>
+    <string name="recording_notification">Note vocale en cours d\'enregistrement</string>
+    <string name="attachment_task_cancel">Annuler la lecture ou la transcription</string>
+    <string name="attachment_task_cancelled">Annulé</string>
+    <plurals name="duration_hours">
+        <item quantity="one">%d heure</item>
+        <item quantity="many">%d heures</item>
+        <item quantity="other">%d heures</item>
+    </plurals>
+    <plurals name="duration_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="many">%d minutes</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <plurals name="duration_seconds">
+        <item quantity="one">%d seconde</item>
+        <item quantity="many">%d secondes</item>
+        <item quantity="other">%d secondes</item>
+    </plurals>
     <string name="recording_failed">L\'enregistrement n\'a pas pu se faire</string>
     <string name="recording_no_permission">Sans accès au micro, l\'enregistrement est impossible</string>
     <string name="gemini_section">Clé Gemini</string>

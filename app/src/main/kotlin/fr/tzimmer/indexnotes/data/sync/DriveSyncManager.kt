@@ -8,6 +8,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import dagger.hilt.android.qualifiers.ApplicationContext
 import fr.tzimmer.indexnotes.R
+import fr.tzimmer.indexnotes.data.local.AttachmentDao
 import fr.tzimmer.indexnotes.data.local.FolderDao
 import fr.tzimmer.indexnotes.data.local.NoteDao
 import fr.tzimmer.indexnotes.data.log.AppLog
@@ -20,6 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
@@ -72,6 +74,7 @@ class DriveSyncManager
     private val api: DriveApi,
     private val folderDao: FolderDao,
     private val noteDao: NoteDao,
+    private val attachmentDao: AttachmentDao,
     private val prefs: SyncPreferences,
     private val log: AppLog,
     private val announcer: Announcer,
@@ -94,8 +97,8 @@ class DriveSyncManager
       if (prefs.enabled) syncNow()
 
       scope.launch {
-        noteDao
-          .observeDirtyCount()
+        // a note, or a file joined to one: an attachment alone does not change its note
+        combine(noteDao.observeDirtyCount(), attachmentDao.observePendingCount()) { notes, files -> notes + files }
           .drop(1)
           .filter { it > 0 }
           .debounce(CHANGE_DEBOUNCE_MS)

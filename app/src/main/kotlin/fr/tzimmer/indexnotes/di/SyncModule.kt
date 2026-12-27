@@ -24,7 +24,9 @@ object SyncModule {
     OkHttpClient
       .Builder()
       .connectTimeout(15, TimeUnit.SECONDS)
-      .readTimeout(30, TimeUnit.SECONDS)
+      .readTimeout(60, TimeUnit.SECONDS)
+      // a slow network sending a piece of a file
+      .writeTimeout(60, TimeUnit.SECONDS)
       .build()
 
   @Provides

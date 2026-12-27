@@ -3,6 +3,8 @@ package fr.tzimmer.indexnotes.data.sync
 import fr.tzimmer.indexnotes.data.log.AppLog
 import fr.tzimmer.indexnotes.domain.MergeFile
 import fr.tzimmer.indexnotes.domain.planRootMerge
+import java.io.File
+import java.io.IOException
 
 /** A file of the remote store: its id and its properties (kind, entity id, update time…). */
 data class RemoteFile(
@@ -78,6 +80,19 @@ interface SyncStore : SharingStore {
     mime: String,
   ): String
 
+  /**
+   * A new file with the content of [file] (an attachment); its id. A big one goes in pieces, and
+   * goes on where it stopped if the network was lost: [key] recognizes it.
+   */
+  suspend fun createFile(
+    folderId: String,
+    name: String,
+    properties: Map<String, String>,
+    file: File,
+    mime: String,
+    key: String,
+  ): String = createBytes(folderId, name, properties, file.readBytes(), mime)
+
   suspend fun readBytes(fileId: String): ByteArray
 
   /** Where the list of changes starts now. */
@@ -110,6 +125,47 @@ class DriveStore(
     bytes: ByteArray,
     mime: String,
   ): String = api.createBytes(token, folderId, name, properties, bytes, mime)
+
+  override suspend fun createFile(
+    folderId: String,
+    name: String,
+    properties: Map<String, String>,
+    file: File,
+    mime: String,
+    key: String,
+  ): String {
+    val size = file.length()
+    if (size <= DriveApi.PIECE_BYTES) return createBytes(folderId, name, properties, file.readBytes(), mime)
+    val known = prefs.uploadAddress(key)
+    val resumed =
+      known?.let {
+        try {
+          api.uploadedSoFar(token, it, size)
+        } catch (error: DriveException) {
+          // the address is a week old, or was refused: from the start
+          if (error.code == HTTP_UNAUTHORIZED) throw error
+          null
+        }
+      }
+    val address =
+      if (known != null && resumed != null) {
+        known
+      } else {
+        api.startUpload(token, folderId, name, properties, mime, size).also { prefs.setUploadAddress(key, it) }
+      }
+    var progress = resumed ?: UploadProgress(null, 0)
+    while (progress.fileId == null) {
+      val before = progress.received
+      progress = api.sendPiece(token, address, file, before)
+      if (progress.fileId == null && progress.received <= before) throw IOException("Upload not advancing")
+    }
+    prefs.setUploadAddress(key, null)
+    return requireNotNull(progress.fileId)
+  }
+
+  private companion object {
+    const val HTTP_UNAUTHORIZED = 401
+  }
 
   override suspend fun readBytes(fileId: String): ByteArray = api.downloadBytes(token, fileId)
 

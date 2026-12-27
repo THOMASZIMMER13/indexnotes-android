@@ -33,7 +33,10 @@ import fr.tzimmer.indexnotes.domain.planAttachments
 import fr.tzimmer.indexnotes.domain.planPurges
 import fr.tzimmer.indexnotes.domain.planSync
 import fr.tzimmer.indexnotes.domain.shareKey
+import fr.tzimmer.indexnotes.domain.shortName
 import fr.tzimmer.indexnotes.ui.common.Announcer
+import java.io.File
+import java.io.IOException
 import java.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -112,7 +115,13 @@ class SyncEngine
 
       val erased = applyPurges(store, root, files, shared, now)
       val (folders, notes) = snapshot()
-      val plan = planSync(localRecords(folders, notes).filterNot { shareKey(it.kind, it.id) in shared }, erased.live)
+      val withFiles =
+        attachmentDao
+          .getAll()
+          .filter { it.deletedAt == null }
+          .map { it.noteId }
+          .toSet()
+      val plan = planSync(localRecords(folders, notes, withFiles).filterNot { shareKey(it.kind, it.id) in shared }, erased.live)
       forkedFiles = files.filter { it.properties[PROP_FORKED] == "1" }.map { it.id }.toSet()
       foldersOnDrive =
         erased.live
@@ -168,6 +177,7 @@ class SyncEngine
     private fun localRecords(
       folders: Map<String, FolderEntity>,
       notes: Map<String, NoteEntity>,
+      withFiles: Set<String>,
     ) = folders.values.map { LocalRecord(it.id, SyncKind.FOLDER, it.updatedAt, it.dirty, base = it.syncedUpdatedAt) } +
       notes.values.map {
         LocalRecord(
@@ -175,7 +185,7 @@ class SyncEngine
           SyncKind.NOTE,
           it.updatedAt,
           it.dirty,
-          empty = it.title.isBlank() && it.body.isBlank(),
+          empty = it.title.isBlank() && it.body.isBlank() && it.id !in withFiles,
           base = it.syncedUpdatedAt,
         )
       }
@@ -635,6 +645,17 @@ class SyncEngine
       val stored = files.filter { it.properties[DriveApi.PROP_KIND] == KIND_ATTACHMENT }.associateBy { it.id }
       val tombstones = tombstonesOf(files).filter { it.key.startsWith(ATTACHMENT_KEY) }
       val local = attachmentDao.getAll().filterNot { shareKey(SyncKind.NOTE, it.noteId) in shared }.associateBy { it.id }
+      // joined again from a backup since it was removed: it stays, and is sent
+      val (outdated, valid) =
+        tombstones.partition { tombstone ->
+          local[tombstone.key.removePrefix(ATTACHMENT_KEY)]?.let {
+            it.remoteId == null && it.deletedAt == null &&
+              it.createdAt > tombstone.purgedAt
+          } ==
+            true
+        }
+      outdated.forEach { store.delete(it.fileId) }
+      val buried = valid.map { it.key.removePrefix(ATTACHMENT_KEY) }.toSet()
       val plan =
         planAttachments(
           local = local.values.map { LocalAttachment(it.id, it.noteId, it.remoteId, it.deletedAt != null) },
@@ -644,7 +665,7 @@ class SyncEngine
               .mapNotNull { file ->
                 file.properties[DriveApi.PROP_ID]?.let { RemoteAttachment(it, file.id, file.properties[PROP_SEALED] == "1") }
               },
-          buried = tombstones.map { it.key.removePrefix(ATTACHMENT_KEY) }.toSet(),
+          buried = buried,
           mustSeal =
             if (vault.hasKey()) {
               notes.values
@@ -663,7 +684,16 @@ class SyncEngine
       plan.eraseFiles.forEach { store.delete(it) }
       plan.adopt.forEach { (id, fileId) -> attachmentDao.upsert(local.getValue(id).copy(remoteId = fileId)) }
       for ((id, replaced) in plan.send) {
-        if (sendAttachment(store, root, local.getValue(id))) replaced.forEach { store.delete(it) }
+        val sent =
+          try {
+            sendAttachment(store, root, local.getValue(id))
+          } catch (error: DriveException) {
+            // this file is refused, the others go on
+            if (error.code !in REFUSED) throw error
+            log.log("Pièce jointe refusée par Google Drive (${error.code}), les autres continuent")
+            false
+          }
+        if (sent) replaced.forEach { store.delete(it) }
       }
       for (attachment in plan.receive) {
         receiveAttachment(store, stored.getValue(attachment.fileId), attachment.id)
@@ -685,7 +715,6 @@ class SyncEngine
         waitingLocked++
         return false
       }
-      val bytes = file.readBytes()
       val properties =
         mutableMapOf(
           DriveApi.PROP_APP to DriveApi.APP_MARK,
@@ -693,21 +722,25 @@ class SyncEngine
           DriveApi.PROP_ID to attachment.id,
           PROP_NOTE to attachment.noteId,
         )
+      val name = "attachment-${attachment.id}"
       val remoteId =
         if (note.locked) {
           properties[PROP_SEALED] = "1"
-          val inner = attachment.name + "\n" + attachment.mime + "\n" + Base64.getEncoder().encodeToString(bytes)
-          store.createBytes(
-            root,
-            "attachment-${attachment.id}",
-            properties,
-            vault.encrypt(attachment.id, inner).toByteArray(),
-            "application/octet-stream",
-          )
+          // kept until it is sent: each encryption differs, an interrupted upload needs the same bytes
+          val sealed = attachmentStore.sealedCopy(attachment.id)
+          if (sealed.exists().not()) {
+            val inner = attachment.name + "\n" + attachment.mime + "\n" + Base64.getEncoder().encodeToString(file.readBytes())
+            val part = File(sealed.path + ".part")
+            part.writeText(vault.encrypt(attachment.id, inner))
+            if (part.renameTo(sealed).not()) throw IOException("Storage")
+          }
+          store
+            .createFile(root, name, properties, sealed, "application/octet-stream", "sealed-" + attachment.id)
+            .also { sealed.delete() }
         } else {
-          properties[PROP_NAME] = attachment.name.take(MAX_PROPERTY)
-          properties[PROP_MIME] = attachment.mime.take(MAX_PROPERTY)
-          store.createBytes(root, "attachment-${attachment.id}", properties, bytes, attachment.mime)
+          properties[PROP_NAME] = shortName(attachment.name, MAX_PROPERTY)
+          properties[PROP_MIME] = shortName(attachment.mime, MAX_PROPERTY)
+          store.createFile(root, name, properties, file, attachment.mime, attachment.id)
         }
       attachmentDao.upsert(attachment.copy(remoteId = remoteId))
       return true
@@ -817,8 +850,11 @@ class SyncEngine
       const val PROP_SEALED = "sealed"
 
       // Drive allows 124 bytes for a property, its name included
-      const val MAX_PROPERTY = 60
+      const val MAX_PROPERTY = 116
       const val PROVIDER_DRIVE = "gdrive"
       const val HTTP_UNAUTHORIZED = 401
+
+      // the request itself is refused: trying it again gives the same answer
+      val REFUSED = setOf(400, 413, 415)
     }
   }

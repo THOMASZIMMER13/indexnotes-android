@@ -1,6 +1,7 @@
 package fr.tzimmer.indexnotes.sync
 
 import android.content.Context
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.tzimmer.indexnotes.data.repository.NoteContent
@@ -17,6 +18,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.io.IOException
 import kotlin.random.Random
 
@@ -610,6 +612,96 @@ class SyncEngineTest {
       assertNull(b.note(shared))
       assertEquals("Privé", b.note(own)?.body)
       assertNull(b.note(own)?.folderId)
+    }
+
+  // --- files joined to notes
+
+  @Test
+  fun aNoteThatOnlyHoldsAVoiceNoteIsKeptAndTravels() =
+    runBlocking {
+      val id = a.notes.createNote(null)
+      a.attach(id, "memo.aac", "son")
+      a.notes.discardIfEmpty(id)
+      syncAll()
+      for (phone in listOf(a, b)) assertEquals(mapOf("memo.aac" to "son"), phone.attached(id))
+
+      val empty = a.notes.createNote(null)
+      a.notes.discardIfEmpty(empty)
+      assertNull(a.note(empty))
+    }
+
+  @Test
+  fun aFileThatDriveRefusesDoesNotStopTheOthers() =
+    runBlocking {
+      val id = a.write("Courses", "Pain")
+      a.attach(id, "refusé", "x")
+      a.attach(id, "accepté", "y")
+      drive.refused = "refusé"
+      syncAll()
+      assertEquals(mapOf("accepté" to "y"), b.attached(id))
+      drive.refused = null
+      syncAll()
+      assertEquals(mapOf("accepté" to "y", "refusé" to "x"), b.attached(id))
+    }
+
+  @Test
+  fun aBackupBringsEverythingBackOnAnotherPhone() =
+    runBlocking {
+      val folder = a.notes.createFolder("Travail", null)
+      val id = a.write("Courses", "Pain", folder)
+      a.edit(id, "Pain, lait")
+      a.attach(id, "memo.aac", "son")
+      val versions =
+        a.db
+          .noteVersionDao()
+          .observe(id)
+          .first()
+          .map { it.body }
+      for (password in listOf(null, "mot de passe")) {
+        val file = File(context.cacheDir, "sauvegarde-test")
+        a.backup.export(Uri.fromFile(file), "Sans titre", password)
+        val fresh = device("fresh-$password")
+        fresh.backup.import(Uri.fromFile(file), password)
+        // twice: nothing is doubled
+        fresh.backup.import(Uri.fromFile(file), password)
+        assertEquals("Pain, lait", fresh.visible().single().body)
+        assertEquals(folder, fresh.note(id)?.folderId)
+        assertEquals(mapOf("memo.aac" to "son"), fresh.attached(id))
+        assertEquals(
+          1,
+          fresh.db
+            .attachmentDao()
+            .getAll()
+            .size,
+        )
+        assertEquals(
+          versions,
+          fresh.db
+            .noteVersionDao()
+            .observe(id)
+            .first()
+            .map { it.body },
+        )
+        file.delete()
+      }
+    }
+
+  @Test
+  fun aFileBroughtBackByABackupStays() =
+    runBlocking {
+      val id = a.write("Courses", "Pain")
+      val file = a.attach(id, "memo.aac", "son")
+      syncAll()
+      val saved = File(context.cacheDir, "sauvegarde-test")
+      a.backup.export(Uri.fromFile(saved), "Sans titre", null)
+      a.attachments.remove(file)
+      syncAll()
+      assertTrue(b.attached(id).isEmpty())
+      a.backup.import(Uri.fromFile(saved), null)
+      syncAll()
+      for (phone in listOf(a, b)) assertEquals(mapOf("memo.aac" to "son"), phone.attached(id))
+      saved.delete()
+      Unit
     }
 
   // --- the network lost at any moment

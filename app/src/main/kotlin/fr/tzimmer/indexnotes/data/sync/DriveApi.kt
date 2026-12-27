@@ -2,16 +2,29 @@ package fr.tzimmer.indexnotes.data.sync
 
 import com.squareup.moshi.Moshi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okio.BufferedSink
+import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
+import kotlin.random.Random
+
+/** What Drive has of a file sent in pieces: its [fileId] once complete, else the number of bytes received. */
+data class UploadProgress(
+  val fileId: String?,
+  val received: Long,
+)
 
 /** Une réponse d'erreur de Google Drive (401 : jeton expiré, 403 : accès refusé, 404…). */
 class DriveException(
@@ -28,12 +41,124 @@ class DriveApi(
   private val client: OkHttpClient,
   moshi: Moshi,
   private val baseUrl: String = "https://www.googleapis.com",
+  private val firstPauseMs: Long = 1_000L,
+  private val pause: suspend (Long) -> Unit = { delay(it) },
 ) {
   private val listAdapter = moshi.adapter(DriveFileList::class.java)
   private val fileAdapter = moshi.adapter(DriveFile::class.java)
   private val permissionsAdapter = moshi.adapter(DrivePermissionList::class.java)
   private val changesAdapter = moshi.adapter(DriveChangeList::class.java)
   private val startTokenAdapter = moshi.adapter(DriveStartPageToken::class.java)
+
+  /**
+   * A big file sent in pieces: the address where Drive receives them, valid for a week. If the
+   * network goes, [uploadedSoFar] tells where to go on from.
+   */
+  suspend fun startUpload(
+    token: String,
+    parentId: String,
+    name: String,
+    properties: Map<String, String>,
+    mime: String,
+    size: Long,
+  ): String =
+    withContext(Dispatchers.IO) {
+      val request =
+        Request
+          .Builder()
+          .url(url("upload/drive/v3/files").addQueryParameter("uploadType", "resumable").fields("id").build())
+          .header("X-Upload-Content-Type", mime)
+          .header("X-Upload-Content-Length", size.toString())
+          .post(metadataJson(name = name, parentId = parentId, properties = properties).toRequestBody(JSON))
+      send(token, request) { response ->
+        response.header("Location") ?: throw DriveException(response.code, "No upload address")
+      }
+    }
+
+  /** Sends the piece of [file] that starts at [offset]; what Drive has then. */
+  suspend fun sendPiece(
+    token: String,
+    address: String,
+    file: File,
+    offset: Long,
+  ): UploadProgress =
+    withContext(Dispatchers.IO) {
+      val size = file.length()
+      val length = minOf(PIECE_BYTES, size - offset)
+      val body =
+        object : RequestBody() {
+          override fun contentType() = null
+
+          override fun contentLength() = length
+
+          override fun writeTo(sink: BufferedSink) {
+            RandomAccessFile(file, "r").use { input ->
+              input.seek(offset)
+              val buffer = ByteArray(BUFFER)
+              var left = length
+              while (left > 0) {
+                val read = input.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
+                if (read < 0) throw IOException("File shorter than expected")
+                sink.write(buffer, 0, read)
+                left -= read
+              }
+            }
+          }
+        }
+      progress(
+        token,
+        Request
+          .Builder()
+          .url(address)
+          .header("Content-Range", "bytes $offset-${offset + length - 1}/$size")
+          .put(body),
+      )
+    }
+
+  /** Where an interrupted upload stands. */
+  suspend fun uploadedSoFar(
+    token: String,
+    address: String,
+    size: Long,
+  ): UploadProgress =
+    withContext(Dispatchers.IO) {
+      progress(
+        token,
+        Request
+          .Builder()
+          .url(address)
+          .header("Content-Range", "bytes */$size")
+          .put(ByteArray(0).toRequestBody()),
+      )
+    }
+
+  private fun progress(
+    token: String,
+    request: Request.Builder,
+  ): UploadProgress =
+    client.newCall(request.header("Authorization", "Bearer $token").build()).execute().use { response ->
+      when {
+        response.isSuccessful -> {
+          UploadProgress(requireNotNull(fileAdapter.fromJson(response.body.string())).id, 0)
+        }
+
+        // "308 Resume Incomplete": Range says what has arrived ("bytes=0-262143")
+        response.code == HTTP_RESUME -> {
+          UploadProgress(
+            null,
+            response
+              .header("Range")
+              ?.substringAfterLast('-')
+              ?.toLongOrNull()
+              ?.plus(1) ?: 0L,
+          )
+        }
+
+        else -> {
+          throw DriveException(response.code, response.body.string().take(200))
+        }
+      }
+    }
 
   /** A new file of bytes (an attachment) in [parentId]; its id. */
   suspend fun createBytes(
@@ -50,7 +175,7 @@ class DriveApi(
         .Builder()
         .setType(RELATED)
         .addPart(metadata.toRequestBody(JSON))
-        .addPart(bytes.toRequestBody(mime.toMediaType()))
+        .addPart(bytes.toRequestBody(mime.toMediaTypeOrNull() ?: BYTES))
         .build()
     val request =
       Request
@@ -66,9 +191,7 @@ class DriveApi(
     fileId: String,
   ): ByteArray =
     withContext(Dispatchers.IO) {
-      val request = Request.Builder().url(url("drive/v3/files/$fileId").addQueryParameter("alt", "media").build()).get()
-      client.newCall(request.header("Authorization", "Bearer $token").build()).execute().use { response ->
-        if (response.isSuccessful.not()) throw DriveException(response.code, response.body.string().take(200))
+      send(token, Request.Builder().url(url("drive/v3/files/$fileId").addQueryParameter("alt", "media").build()).get()) { response ->
         response.body.bytes()
       }
     }
@@ -271,12 +394,32 @@ class DriveApi(
     builder: Request.Builder,
   ): String =
     withContext(Dispatchers.IO) {
-      client.newCall(builder.header("Authorization", "Bearer $token").build()).execute().use { response ->
-        val text = response.body.string()
-        if (response.isSuccessful.not()) throw DriveException(response.code, text.take(200))
-        text
-      }
+      send(token, builder) { it.body.string() }
     }
+
+  /**
+   * A request, tried again when Drive says it is busy or asks to slow down (429, 5xx, or 403
+   * with a "rate limit" reason): after 1, 2 then 4 seconds, a little more so that several phones
+   * do not all come back at once.
+   */
+  private suspend fun <T> send(
+    token: String,
+    builder: Request.Builder,
+    read: (Response) -> T,
+  ): T {
+    val request = builder.header("Authorization", "Bearer $token").build()
+    var attempt = 0
+    while (true) {
+      val (code, body) =
+        client.newCall(request).execute().use { response ->
+          if (response.isSuccessful) return read(response)
+          response.code to response.body.string()
+        }
+      if (attempt == RETRIES || isBusy(code, body).not()) throw DriveException(code, body.take(200))
+      pause((firstPauseMs shl attempt) + Random.nextLong(firstPauseMs / 2 + 1))
+      attempt++
+    }
+  }
 
   private fun multipart(
     metadata: String,
@@ -318,9 +461,25 @@ class DriveApi(
     const val PROP_ID = "entityId"
     const val PROP_UPDATED = "updatedAt"
     private const val HTTP_NOT_FOUND = 404
+    private const val HTTP_RESUME = 308
+    private const val HTTP_FORBIDDEN = 403
+    private const val HTTP_TOO_MANY = 429
+    private const val RETRIES = 3
+    private const val BUFFER = 64 * 1024
+
+    // Drive wants multiples of 256 KB
+    const val PIECE_BYTES = 1024L * 1024
+
+    /** Busy or asking to slow down: the same request can work in a moment. */
+    fun isBusy(
+      code: Int,
+      body: String,
+    ): Boolean =
+      code == HTTP_TOO_MANY || code in 500..599 || (code == HTTP_FORBIDDEN && body.contains("rateLimitExceeded", ignoreCase = true))
 
     private val JSON = "application/json; charset=UTF-8".toMediaType()
     private val RELATED = "multipart/related".toMediaType()
+    private val BYTES = "application/octet-stream".toMediaType()
   }
 }
 

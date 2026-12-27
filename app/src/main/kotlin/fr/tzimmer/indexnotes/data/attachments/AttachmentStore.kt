@@ -9,7 +9,6 @@ import fr.tzimmer.indexnotes.data.local.AttachmentDao
 import fr.tzimmer.indexnotes.data.local.AttachmentEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -21,8 +20,21 @@ import javax.inject.Singleton
 /** A file too big to join to a note. */
 class AttachmentTooLarge : IOException("Attachment too large")
 
-/** The SHA-256 of some bytes, in hexadecimal. */
-fun sha256Of(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+/** The SHA-256 of a file, in hexadecimal. */
+fun sha256Of(file: File): String {
+  val digest = MessageDigest.getInstance("SHA-256")
+  file.inputStream().use { input ->
+    val buffer = ByteArray(DIGEST_BUFFER)
+    while (true) {
+      val read = input.read(buffer)
+      if (read < 0) break
+      digest.update(buffer, 0, read)
+    }
+  }
+  return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+private const val DIGEST_BUFFER = 64 * 1024
 
 /**
  * The files joined to notes, in the app's private storage ("attachments/<id>"): out of the
@@ -35,6 +47,9 @@ class AttachmentStore
     @ApplicationContext private val context: Context,
     private val dao: AttachmentDao,
   ) {
+    // a clock the tests can set
+    internal var clock: () -> Long = System::currentTimeMillis
+
     private val dir: File get() = File(context.filesDir, DIR).apply { mkdirs() }
 
     fun observe(noteId: String) = dao.observe(noteId)
@@ -53,8 +68,15 @@ class AttachmentStore
             if (cursor.moveToFirst()) cursor.getString(0) else null
           } ?: uri.lastPathSegment ?: "fichier"
         val mime = resolver.getType(uri) ?: "application/octet-stream"
-        val bytes = resolver.openInputStream(uri)?.use { readLimited(it) } ?: throw IOException("Unreadable file")
-        save(noteId, name, mime, bytes)
+        val id = UUID.randomUUID().toString()
+        val target = file(id)
+        try {
+          resolver.openInputStream(uri)?.use { input -> copyLimited(input, target) } ?: throw IOException("Unreadable file")
+          record(id, noteId, name, mime)
+        } catch (error: Throwable) {
+          target.delete()
+          throw error
+        }
       }
 
     /** A voice note just recorded in [recording]: moved into the note's files. */
@@ -64,10 +86,28 @@ class AttachmentStore
       name: String,
     ): AttachmentEntity =
       withContext(Dispatchers.IO) {
-        val bytes = recording.readBytes()
-        recording.delete()
-        save(noteId, name, AUDIO_MIME, bytes)
+        val id = UUID.randomUUID().toString()
+        // same storage: moved at once, never half copied
+        if (recording.renameTo(file(id)).not()) {
+          recording.copyTo(file(id), overwrite = true)
+          recording.delete()
+        }
+        record(id, noteId, name, AUDIO_MIME)
       }
+
+    /** A file of a backup, joined to its note again and sent to Drive as a new one. */
+    suspend fun restore(
+      id: String,
+      noteId: String,
+      name: String,
+      mime: String,
+      input: InputStream,
+    ) = withContext(Dispatchers.IO) {
+      val part = File(dir, "$id.part")
+      part.outputStream().use { input.copyTo(it) }
+      if (part.renameTo(file(id)).not()) throw IOException("Storage")
+      record(id, noteId, name, mime)
+    }
 
     /** A file received from Drive. */
     suspend fun receive(
@@ -78,8 +118,12 @@ class AttachmentStore
       bytes: ByteArray,
       remoteId: String,
     ) = withContext(Dispatchers.IO) {
-      file(id).writeBytes(bytes)
-      dao.upsert(AttachmentEntity(id, noteId, name, mime, bytes.size.toLong(), System.currentTimeMillis(), sha256Of(bytes), remoteId))
+      // whole or not at all: a phone turned off midway does not leave a cut file
+      val part = File(dir, "$id.part")
+      part.writeBytes(bytes)
+      val target = file(id)
+      if (part.renameTo(target).not()) throw IOException("Storage")
+      dao.upsert(AttachmentEntity(id, noteId, name, mime, target.length(), clock(), sha256Of(target), remoteId))
     }
 
     /** Removed from the note: the file goes now, Drive's copy at the next sync. */
@@ -87,7 +131,7 @@ class AttachmentStore
       withContext(Dispatchers.IO) {
         val attachment = dao.get(id) ?: return@withContext
         file(id).delete()
-        if (attachment.remoteId == null) dao.delete(id) else dao.upsert(attachment.copy(deletedAt = System.currentTimeMillis()))
+        if (attachment.remoteId == null) dao.delete(id) else dao.upsert(attachment.copy(deletedAt = clock()))
       }
 
     /** The note is deleted for good: its files too, here and at the next sync on Drive. */
@@ -106,38 +150,58 @@ class AttachmentStore
     /** An address other apps can open, for "Ouvrir". */
     fun shareUri(id: String): Uri = FileProvider.getUriForFile(context, context.packageName + AUTHORITY, file(id))
 
-    /** A new empty file for a recording, in the cache until it is kept. */
-    fun newRecordingFile(): File = File(context.cacheDir, "enregistrement-${UUID.randomUUID()}.m4a")
+    /** The encrypted copy of a file, while it is being sent. */
+    fun sealedCopy(id: String): File = File(File(context.cacheDir, "sealed").apply { mkdirs() }, id)
 
-    private suspend fun save(
+    /** The note has files of its own, or a recording on its way: it is not an empty note. */
+    suspend fun isUsedBy(noteId: String): Boolean =
+      dao.getForNote(noteId).any { it.deletedAt == null } || recordings().any { noteOfRecording(it) == noteId }
+
+    private val recordingsDir: File get() = File(context.filesDir, RECORDINGS).apply { mkdirs() }
+
+    /** A new file for a recording of the note [noteId]: kept through a restart, and its note known. */
+    fun newRecordingFile(noteId: String): File = File(recordingsDir, "$noteId$SEPARATOR${UUID.randomUUID()}.aac")
+
+    /** The recordings not joined to their note yet. */
+    fun recordings(): List<File> = recordingsDir.listFiles().orEmpty().toList()
+
+    private suspend fun record(
+      id: String,
       noteId: String,
       name: String,
       mime: String,
-      bytes: ByteArray,
     ): AttachmentEntity {
-      val id = UUID.randomUUID().toString()
-      file(id).writeBytes(bytes)
-      val entity = AttachmentEntity(id, noteId, name.take(MAX_NAME), mime, bytes.size.toLong(), System.currentTimeMillis(), sha256Of(bytes))
+      val stored = file(id)
+      val entity = AttachmentEntity(id, noteId, name.take(MAX_NAME), mime, stored.length(), clock(), sha256Of(stored))
       dao.upsert(entity)
       return entity
     }
 
-    private fun readLimited(input: InputStream): ByteArray {
-      val out = ByteArrayOutputStream()
+    private fun copyLimited(
+      input: InputStream,
+      target: File,
+    ) = target.outputStream().use { output ->
       val buffer = ByteArray(BUFFER)
+      var total = 0L
       while (true) {
         val read = input.read(buffer)
         if (read < 0) break
-        out.write(buffer, 0, read)
-        if (out.size() > MAX_BYTES) throw AttachmentTooLarge()
+        total += read
+        if (total > MAX_BYTES) throw AttachmentTooLarge()
+        output.write(buffer, 0, read)
       }
-      return out.toByteArray()
     }
 
     companion object {
-      const val AUDIO_MIME = "audio/mp4"
+      const val AUDIO_MIME = "audio/aac"
       const val MAX_BYTES = 25 * 1024 * 1024
       private const val DIR = "attachments"
+      private const val RECORDINGS = "recordings"
+      private const val SEPARATOR = "_"
+
+      /** The note a recording file belongs to. */
+      fun noteOfRecording(recording: File): String? = recording.name.substringBefore(SEPARATOR, "").ifEmpty { null }
+
       private const val AUTHORITY = ".files"
       private const val BUFFER = 64 * 1024
       private const val MAX_NAME = 120

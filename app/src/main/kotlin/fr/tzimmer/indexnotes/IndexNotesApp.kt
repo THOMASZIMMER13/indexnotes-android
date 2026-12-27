@@ -5,6 +5,7 @@ import androidx.glance.appwidget.updateAll
 import dagger.hilt.android.HiltAndroidApp
 import fr.tzimmer.indexnotes.data.backup.AutoBackup
 import fr.tzimmer.indexnotes.data.backup.AutoBackupWorker
+import fr.tzimmer.indexnotes.data.recording.VoiceRecorder
 import fr.tzimmer.indexnotes.data.reminders.ReminderScheduler
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.data.sync.BackgroundSyncWorker
@@ -37,6 +38,8 @@ class IndexNotesApp : Application() {
 
   @Inject lateinit var autoBackup: AutoBackup
 
+  @Inject lateinit var recorder: VoiceRecorder
+
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   override fun onCreate() {
@@ -45,6 +48,7 @@ class IndexNotesApp : Application() {
     autoBackup.state.value.let { AutoBackupWorker.schedule(this, it.enabled && it.folder != null) }
     scope.launch {
       repository.purgeExpired()
+      recorder.recover()
       sync.start()
     }
 

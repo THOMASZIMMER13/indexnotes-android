@@ -7,6 +7,7 @@ import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.squareup.moshi.Moshi
 import fr.tzimmer.indexnotes.data.attachments.AttachmentStore
+import fr.tzimmer.indexnotes.data.backup.BackupManager
 import fr.tzimmer.indexnotes.data.crypto.DeviceKeys
 import fr.tzimmer.indexnotes.data.crypto.NoteVault
 import fr.tzimmer.indexnotes.data.crypto.SecretBox
@@ -91,6 +92,7 @@ class FakeDevice(
   val vault = NoteVault(context, PlainBox)
   val attachments = AttachmentStore(context, db.attachmentDao())
   val notes = NotesRepository(db.folderDao(), db.noteDao(), prefs, db.noteVersionDao(), db.searchDao(), attachments)
+  val backup = BackupManager(context, db, db.folderDao(), db.noteDao(), db.attachmentDao(), db.noteVersionDao(), attachments, moshi)
   private val announcer = Announcer()
   private val envelopes = EnvelopeReader(moshi)
   val shared =
@@ -127,6 +129,7 @@ class FakeDevice(
   init {
     notes.clock = { time.tick() + drift }
     engine.clock = { time.now + drift }
+    attachments.clock = { time.tick() + drift }
   }
 
   suspend fun sync(

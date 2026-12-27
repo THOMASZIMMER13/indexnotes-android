@@ -2,12 +2,10 @@ package fr.tzimmer.indexnotes.ui.editor
 
 import android.Manifest
 import android.content.ActivityNotFoundException
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.MediaRecorder
+import android.content.res.Resources
 import android.net.Uri
-import android.os.Build
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -37,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -47,7 +47,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import fr.tzimmer.indexnotes.R
 import fr.tzimmer.indexnotes.data.ai.GeminiClient
 import fr.tzimmer.indexnotes.data.ai.GeminiKey
@@ -55,11 +54,17 @@ import fr.tzimmer.indexnotes.data.attachments.AttachmentStore
 import fr.tzimmer.indexnotes.data.attachments.AttachmentTooLarge
 import fr.tzimmer.indexnotes.data.attachments.ImageText
 import fr.tzimmer.indexnotes.data.local.AttachmentEntity
+import fr.tzimmer.indexnotes.data.recording.Recording
+import fr.tzimmer.indexnotes.data.recording.SavedRecording
+import fr.tzimmer.indexnotes.data.recording.VoiceRecorder
 import fr.tzimmer.indexnotes.data.whisper.WhisperModels
 import fr.tzimmer.indexnotes.data.whisper.WhisperNative
+import fr.tzimmer.indexnotes.domain.spokenDuration
 import fr.tzimmer.indexnotes.ui.common.ConfirmDialog
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -67,9 +72,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.io.File
-import java.text.DateFormat
-import java.util.Date
 import javax.inject.Inject
 
 /** What a long task on an attachment gave: a text, or why it failed. */
@@ -88,7 +90,7 @@ class AttachmentsViewModel
   @Inject
   constructor(
     savedStateHandle: SavedStateHandle,
-    @ApplicationContext private val context: Context,
+    private val recorder: VoiceRecorder,
     private val store: AttachmentStore,
     private val imageText: ImageText,
     private val gemini: GeminiClient,
@@ -115,11 +117,16 @@ class AttachmentsViewModel
     /** A Gemini key is saved: transcription of voice notes is offered. */
     val geminiReady: StateFlow<Boolean> = geminiKey.present
 
-    private val _recording = MutableStateFlow(false)
-    val recording: StateFlow<Boolean> = _recording.asStateFlow()
+    /** The voice note being recorded, for this note or another one; null: none. */
+    val recording: StateFlow<Recording?> = recorder.current
 
-    private var recorder: MediaRecorder? = null
-    private var recordingFile: File? = null
+    fun isHere(recording: Recording?) = recording?.noteId == noteId
+
+    private val _working = MutableStateFlow(false)
+
+    /** A photo is being read or a voice note written out. */
+    val working: StateFlow<Boolean> = _working.asStateFlow()
+    private var job: Job? = null
 
     fun add(
       uri: Uri,
@@ -139,51 +146,11 @@ class AttachmentsViewModel
     }
 
     /** Starts recording a voice note from the microphone; false when it cannot. */
-    fun startRecording(): Boolean {
-      if (recorder != null) return true
-      val file = store.newRecordingFile()
-      val made =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          MediaRecorder(context)
-        } else {
-          @Suppress("DEPRECATION")
-          MediaRecorder()
-        }
-      return try {
-        made.setAudioSource(MediaRecorder.AudioSource.MIC)
-        made.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-        made.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-        made.setAudioEncodingBitRate(BIT_RATE)
-        made.setAudioSamplingRate(SAMPLE_RATE)
-        made.setOutputFile(file.path)
-        made.prepare()
-        made.start()
-        recorder = made
-        recordingFile = file
-        _recording.value = true
-        true
-      } catch (error: Exception) {
-        made.release()
-        file.delete()
-        false
-      }
-    }
+    fun startRecording(): Boolean = recorder.start(noteId)
 
-    /** Stops and keeps the voice note; [onDone] receives its name, or null when nothing was kept. */
-    fun stopRecording(onDone: (String?) -> Unit) {
-      val made = recorder ?: return onDone(null)
-      val file = recordingFile
-      recorder = null
-      recordingFile = null
-      _recording.value = false
-      val ok = runCatching { made.stop() }.isSuccess
-      made.release()
-      if (ok.not() || file == null) {
-        file?.delete()
-        return onDone(null)
-      }
-      val name = "Note vocale du " + DateFormat.getDateTimeInstance(DateFormat.LONG, DateFormat.SHORT).format(Date()) + ".m4a"
-      viewModelScope.launch { onDone(runCatching { store.addRecording(noteId, file, name).name }.getOrNull()) }
+    /** Stops and keeps the voice note; [onDone] receives null when nothing was kept. */
+    fun stopRecording(onDone: (SavedRecording?) -> Unit) {
+      viewModelScope.launch { onDone(runCatching { recorder.stop() }.getOrNull()) }
     }
 
     /** The text of a photo, read on the phone. */
@@ -204,33 +171,37 @@ class AttachmentsViewModel
 
     fun openUri(id: String): Uri = store.shareUri(id)
 
+    /** Stops the long task under way. */
+    fun cancelWork() {
+      job?.cancel()
+    }
+
     private fun runLong(
       onDone: (AttachmentOutcome) -> Unit,
       block: suspend () -> String,
     ) {
-      viewModelScope.launch {
-        val outcome =
-          try {
-            AttachmentOutcome.Text(block())
-          } catch (error: CancellationException) {
-            throw error
-          } catch (error: Exception) {
-            AttachmentOutcome.Failed(error.message ?: error.javaClass.simpleName)
-          }
-        onDone(outcome)
-      }
-    }
-
-    override fun onCleared() {
-      recorder?.let { runCatching { it.stop() } }
-      recorder?.release()
-      recordingFile?.delete()
+      if (_working.value) return
+      _working.value = true
+      job =
+        viewModelScope.launch {
+          val outcome =
+            try {
+              AttachmentOutcome.Text(block())
+            } catch (error: CancellationException) {
+              throw error
+            } catch (error: OutOfMemoryError) {
+              AttachmentOutcome.Failed("mémoire insuffisante")
+            } catch (error: Exception) {
+              AttachmentOutcome.Failed(error.message ?: error.javaClass.simpleName)
+            } finally {
+              _working.value = false
+            }
+          onDone(outcome)
+        }
     }
 
     private companion object {
       const val STOP_MS = 5_000L
-      const val BIT_RATE = 64_000
-      const val SAMPLE_RATE = 44_100
     }
   }
 
@@ -253,7 +224,14 @@ fun AttachmentsSection(
   val resources = LocalResources.current
   val context = LocalContext.current
   var removing by remember { mutableStateOf<AttachmentEntity?>(null) }
-  var working by remember { mutableStateOf(false) }
+  val working by viewModel.working.collectAsStateWithLifecycle()
+  val now =
+    produceState(System.currentTimeMillis(), recording) {
+      while (recording != null) {
+        value = System.currentTimeMillis()
+        delay(1_000)
+      }
+    }
 
   val start: () -> Unit = {
     if (viewModel.startRecording()) {
@@ -280,7 +258,6 @@ fun AttachmentsSection(
       }
     }
   val onOutcome: (AttachmentOutcome) -> Unit = { outcome ->
-    working = false
     when (outcome) {
       is AttachmentOutcome.Text -> {
         if (outcome.text.isBlank()) {
@@ -334,17 +311,16 @@ fun AttachmentsSection(
               announce(resources.getString(R.string.attachment_no_app))
             }
           },
-          modifier = Modifier.heightIn(min = 48.dp),
+          modifier = Modifier.heightIn(min = 48.dp).named(stringResource(R.string.attachment_open), attachment.name),
         ) { Text(stringResource(R.string.attachment_open)) }
         if (attachment.mime.startsWith("image/")) {
           TextButton(
             enabled = working.not(),
             onClick = {
-              working = true
               announce(resources.getString(R.string.attachment_reading))
               viewModel.readText(attachment, onOutcome)
             },
-            modifier = Modifier.heightIn(min = 48.dp),
+            modifier = Modifier.heightIn(min = 48.dp).named(stringResource(R.string.attachment_read_text), attachment.name),
           ) { Text(stringResource(R.string.attachment_read_text)) }
         }
         // on the phone: also for a locked note, nothing is sent
@@ -352,11 +328,10 @@ fun AttachmentsSection(
           TextButton(
             enabled = working.not(),
             onClick = {
-              working = true
               announce(resources.getString(R.string.attachment_transcribing_here))
               viewModel.transcribeHere(attachment, onOutcome)
             },
-            modifier = Modifier.heightIn(min = 48.dp),
+            modifier = Modifier.heightIn(min = 48.dp).named(stringResource(R.string.attachment_transcribe_here), attachment.name),
           ) { Text(stringResource(R.string.attachment_transcribe_here)) }
         }
         // never for a locked note: its content does not leave the phone
@@ -364,19 +339,37 @@ fun AttachmentsSection(
           TextButton(
             enabled = working.not(),
             onClick = {
-              working = true
               announce(resources.getString(R.string.attachment_transcribing))
               viewModel.transcribe(attachment, onOutcome)
             },
-            modifier = Modifier.heightIn(min = 48.dp),
+            modifier = Modifier.heightIn(min = 48.dp).named(stringResource(R.string.attachment_transcribe), attachment.name),
           ) { Text(stringResource(R.string.attachment_transcribe)) }
         }
-        TextButton(onClick = { removing = attachment }, modifier = Modifier.heightIn(min = 48.dp)) {
+        TextButton(onClick = {
+          removing = attachment
+        }, modifier = Modifier.heightIn(min = 48.dp).named(stringResource(R.string.attachment_remove), attachment.name)) {
           Text(stringResource(R.string.attachment_remove))
         }
       }
       HorizontalDivider()
     }
+  }
+  if (working) {
+    OutlinedButton(
+      onClick = {
+        viewModel.cancelWork()
+        announce(resources.getString(R.string.attachment_task_cancelled))
+      },
+      modifier = Modifier.padding(top = 4.dp),
+    ) { Text(stringResource(R.string.attachment_task_cancel)) }
+  }
+  // read on demand: how long it has been recording, never announced by itself
+  recording?.let { current ->
+    val elapsed = durationText(resources, (now.value - current.startedAt) / 1_000)
+    Text(
+      stringResource(if (viewModel.isHere(current)) R.string.recording_running else R.string.recording_running_elsewhere, elapsed),
+      modifier = Modifier.padding(top = 8.dp),
+    )
   }
   FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
     OutlinedButton(onClick = { pick.launch(arrayOf("*/*")) }) {
@@ -386,10 +379,14 @@ fun AttachmentsSection(
     OutlinedButton(
       onClick = {
         when {
-          recording -> {
-            viewModel.stopRecording { name ->
+          recording != null -> {
+            viewModel.stopRecording { saved ->
               announce(
-                if (name != null) resources.getString(R.string.recording_saved, name) else resources.getString(R.string.recording_failed),
+                if (saved != null) {
+                  resources.getString(R.string.recording_saved, saved.name, durationText(resources, saved.seconds))
+                } else {
+                  resources.getString(R.string.recording_failed)
+                },
               )
             }
           }
@@ -404,9 +401,9 @@ fun AttachmentsSection(
         }
       },
     ) {
-      Icon(if (recording) Icons.Filled.Stop else Icons.Filled.Mic, contentDescription = null)
+      Icon(if (recording != null) Icons.Filled.Stop else Icons.Filled.Mic, contentDescription = null)
       Text(
-        stringResource(if (recording) R.string.recording_stop else R.string.recording_start),
+        stringResource(if (recording != null) R.string.recording_stop else R.string.recording_start),
         modifier = Modifier.padding(start = 8.dp),
       )
     }
@@ -425,4 +422,26 @@ fun AttachmentsSection(
       onDismiss = { removing = null },
     )
   }
+}
+
+/** The button read with the name of its file: "Ouvrir, contrat.pdf". */
+private fun Modifier.named(
+  action: String,
+  file: String,
+) = semantics { contentDescription = "$action, $file" }
+
+/** "1 heure, 2 minutes et 5 secondes", without the parts that are zero. */
+private fun durationText(
+  resources: Resources,
+  seconds: Long,
+): String {
+  val duration = spokenDuration(seconds)
+  val parts =
+    listOf(
+      R.plurals.duration_hours to duration.hours,
+      R.plurals.duration_minutes to duration.minutes,
+      R.plurals.duration_seconds to duration.seconds,
+    ).filter { it.second > 0 }
+  if (parts.isEmpty()) return resources.getQuantityString(R.plurals.duration_seconds, 0, 0)
+  return parts.joinToString(", ") { (plural, count) -> resources.getQuantityString(plural, count, count) }
 }

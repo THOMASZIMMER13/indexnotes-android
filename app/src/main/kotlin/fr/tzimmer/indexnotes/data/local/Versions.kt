@@ -38,6 +38,9 @@ interface NoteVersionDao {
   @Query("SELECT * FROM note_versions WHERE noteId = :noteId ORDER BY capturedAt DESC")
   fun observe(noteId: String): Flow<List<NoteVersionEntity>>
 
+  @Query("SELECT * FROM note_versions")
+  suspend fun getAll(): List<NoteVersionEntity>
+
   @Query("SELECT * FROM note_versions WHERE id = :id")
   suspend fun get(id: Long): NoteVersionEntity?
 
