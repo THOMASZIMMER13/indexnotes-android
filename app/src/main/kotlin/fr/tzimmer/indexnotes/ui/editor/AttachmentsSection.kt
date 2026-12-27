@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -61,6 +60,7 @@ import fr.tzimmer.indexnotes.data.whisper.WhisperModels
 import fr.tzimmer.indexnotes.data.whisper.WhisperNative
 import fr.tzimmer.indexnotes.domain.spokenDuration
 import fr.tzimmer.indexnotes.ui.common.ConfirmDialog
+import fr.tzimmer.indexnotes.ui.common.named
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -112,7 +112,7 @@ class AttachmentsViewModel
     fun transcribeHere(
       attachment: AttachmentEntity,
       onDone: (AttachmentOutcome) -> Unit,
-    ) = runLong(onDone) { whisper.transcribe(store.file(attachment.id)) }
+    ) = runLong(onDone) { whisper.transcribe(store.file(attachment.id)) { _progress.value = it } }
 
     /** A Gemini key is saved: transcription of voice notes is offered. */
     val geminiReady: StateFlow<Boolean> = geminiKey.present
@@ -121,6 +121,11 @@ class AttachmentsViewModel
     val recording: StateFlow<Recording?> = recorder.current
 
     fun isHere(recording: Recording?) = recording?.noteId == noteId
+
+    private val _progress = MutableStateFlow<Int?>(null)
+
+    /** How far the transcription is, in percent; null when that is not known. */
+    val progress: StateFlow<Int?> = _progress.asStateFlow()
 
     private val _working = MutableStateFlow(false)
 
@@ -195,6 +200,7 @@ class AttachmentsViewModel
               AttachmentOutcome.Failed(error.message ?: error.javaClass.simpleName)
             } finally {
               _working.value = false
+              _progress.value = null
             }
           onDone(outcome)
         }
@@ -225,6 +231,7 @@ fun AttachmentsSection(
   val context = LocalContext.current
   var removing by remember { mutableStateOf<AttachmentEntity?>(null) }
   val working by viewModel.working.collectAsStateWithLifecycle()
+  val progress by viewModel.progress.collectAsStateWithLifecycle()
   val now =
     produceState(System.currentTimeMillis(), recording) {
       while (recording != null) {
@@ -355,6 +362,10 @@ fun AttachmentsSection(
     }
   }
   if (working) {
+    Text(
+      progress?.let { stringResource(R.string.attachment_task_progress, it) } ?: stringResource(R.string.attachment_task_running),
+      modifier = Modifier.padding(top = 8.dp),
+    )
     OutlinedButton(
       onClick = {
         viewModel.cancelWork()
@@ -423,12 +434,6 @@ fun AttachmentsSection(
     )
   }
 }
-
-/** The button read with the name of its file: "Ouvrir, contrat.pdf". */
-private fun Modifier.named(
-  action: String,
-  file: String,
-) = semantics { contentDescription = "$action, $file" }
 
 /** "1 heure, 2 minutes et 5 secondes", without the parts that are zero. */
 private fun durationText(

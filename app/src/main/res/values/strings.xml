@@ -112,6 +112,7 @@
 
     <!-- Éditeur -->
     <string name="editor_title_label">Titre</string>
+    <string name="editor_tools">Outils</string>
     <string name="editor_body_label">Texte de la note</string>
     <string name="editor_saved">Enregistrée</string>
     <string name="editor_saving">Enregistrement…</string>
@@ -328,7 +329,7 @@
     <string name="version_restore">Restaurer</string>
     <string name="version_restore_of">Restaurer la version du %1$s</string>
     <string name="version_restored">Version du %1$s restaurée. « Annuler » revient au texte d\'avant.</string>
-    <string name="action_heading">Titre</string>
+    <string name="action_heading">Titre de section</string>
     <string name="heading_added">Titre ajouté</string>
     <string name="heading_removed">Titre retiré</string>
     <string name="action_reading">Mode lecture</string>
@@ -580,7 +581,18 @@
     <string name="whisper_ready">téléchargé</string>
     <string name="whisper_downloading">téléchargement : %1$d %%</string>
     <string name="whisper_failed">échec du téléchargement : %1$s</string>
-    <string name="whisper_wifi_needed">en attente du Wi-Fi : active les données mobiles plus bas pour télécharger quand même</string>
+    <string name="whisper_wifi_needed">en attente du Wi-Fi, %1$d %% reçus : active les données mobiles plus bas pour télécharger quand même</string>
+    <string name="whisper_network_needed">en attente du réseau, %1$d %% reçus</string>
+    <string name="whisper_any_language">Reconnaître la langue parlée (sinon, français)</string>
+    <string name="whisper_error_no_model">aucun modèle Whisper téléchargé</string>
+    <string name="whisper_error_unavailable">Whisper n\'est pas disponible sur ce téléphone</string>
+    <string name="whisper_error_unreadable">le modèle est illisible, supprime-le et télécharge-le à nouveau</string>
+    <string name="whisper_error_failed">Whisper n\'a pas pu transcrire cet enregistrement</string>
+    <string name="whisper_error_memory">pas assez de mémoire libre pour ce modèle : ferme des apps ou choisis un modèle plus petit</string>
+    <string name="whisper_error_damaged">fichier reçu abîmé, réessaie</string>
+    <string name="whisper_error_storage">pas assez de place sur le téléphone</string>
+    <string name="attachment_task_running">Lecture ou transcription en cours</string>
+    <string name="attachment_task_progress">Transcription : %1$d %%</string>
     <string name="whisper_download">Télécharger</string>
     <string name="whisper_cancel">Annuler le téléchargement</string>
     <string name="whisper_delete">Supprimer le modèle</string>

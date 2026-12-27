@@ -25,10 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -40,6 +37,7 @@ import fr.tzimmer.indexnotes.data.whisper.WhisperModel
 import fr.tzimmer.indexnotes.data.whisper.WhisperModels
 import fr.tzimmer.indexnotes.data.whisper.WhisperNative
 import fr.tzimmer.indexnotes.ui.common.SectionHeader
+import fr.tzimmer.indexnotes.ui.common.named
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
@@ -64,6 +62,10 @@ class WhisperViewModel
     fun choose(model: WhisperModel) = models.choose(model)
 
     fun setMobileData(allowed: Boolean) = models.setMobileData(allowed)
+
+    val anyLanguage: StateFlow<Boolean> = models.anyLanguage
+
+    fun setAnyLanguage(enabled: Boolean) = models.setAnyLanguage(enabled)
   }
 
 /**
@@ -75,6 +77,7 @@ fun WhisperSection(viewModel: WhisperViewModel = hiltViewModel()) {
   val states by viewModel.states.collectAsStateWithLifecycle()
   val chosen by viewModel.chosen.collectAsStateWithLifecycle()
   val mobileData by viewModel.mobileData.collectAsStateWithLifecycle()
+  val anyLanguage by viewModel.anyLanguage.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val resources = LocalResources.current
   val announce = rememberAnnouncer()
@@ -107,21 +110,25 @@ fun WhisperSection(viewModel: WhisperViewModel = hiltViewModel()) {
           stringResource(R.string.whisper_downloading, state.percent)
         }
 
+        is ModelState.Waiting -> {
+          stringResource(if (mobileData) R.string.whisper_network_needed else R.string.whisper_wifi_needed, state.percent)
+        }
+
         is ModelState.Failed -> {
-          if (state.reason == fr.tzimmer.indexnotes.data.whisper.WhisperModels.WIFI) {
-            stringResource(R.string.whisper_wifi_needed)
-          } else {
-            stringResource(R.string.whisper_failed, state.reason)
-          }
+          stringResource(R.string.whisper_failed, state.reason)
         }
       }
-    // said once when a download ends, not at each percent
+    // said at each quarter and when the download ends, not at each percent
     var lastState by remember { mutableStateOf(state) }
     LaunchedEffect(state) {
-      if (lastState is ModelState.Downloading && state !is ModelState.Downloading) {
-        announce(resources.getString(R.string.whisper_done, name) + ", " + status)
-      }
+      val before = lastState
       lastState = state
+      if (state is ModelState.Downloading) {
+        val quarter = state.percent / QUARTER
+        if (before is ModelState.Downloading && quarter > before.percent / QUARTER) announce("$name, $status")
+      } else if (before is ModelState.Downloading) {
+        announce("$name, $status")
+      }
     }
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
       Row(
@@ -138,31 +145,35 @@ fun WhisperSection(viewModel: WhisperViewModel = hiltViewModel()) {
         RadioButton(selected = chosen == model, onClick = null, enabled = state == ModelState.Ready)
         Column(modifier = Modifier.padding(start = 12.dp)) {
           Text("$name, $size", style = MaterialTheme.typography.titleSmall)
-          Text(
-            status,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.semantics { if (state is ModelState.Downloading) liveRegion = LiveRegionMode.Polite },
-          )
+          Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
       Row {
         when (state) {
-          is ModelState.Downloading -> {
-            TextButton(onClick = { viewModel.cancel(model) }) { Text(stringResource(R.string.whisper_cancel)) }
+          is ModelState.Downloading, is ModelState.Waiting -> {
+            TextButton(onClick = {
+              viewModel.cancel(model)
+            }, modifier = Modifier.named(stringResource(R.string.whisper_cancel), name)) { Text(stringResource(R.string.whisper_cancel)) }
           }
 
           ModelState.Ready -> {
-            TextButton(onClick = {
-              viewModel.delete(model)
-              announce(resources.getString(R.string.whisper_deleted, name))
-            }) { Text(stringResource(R.string.whisper_delete)) }
+            TextButton(
+              onClick = {
+                viewModel.delete(model)
+                announce(resources.getString(R.string.whisper_deleted, name))
+              },
+              modifier = Modifier.named(stringResource(R.string.whisper_delete), name),
+            ) { Text(stringResource(R.string.whisper_delete)) }
           }
 
           else -> {
-            TextButton(onClick = {
-              viewModel.download(model)
-              announce(resources.getString(R.string.whisper_started, name))
-            }) { Text(stringResource(R.string.whisper_download)) }
+            TextButton(
+              onClick = {
+                viewModel.download(model)
+                announce(resources.getString(R.string.whisper_started, name))
+              },
+              modifier = Modifier.named(stringResource(R.string.whisper_download), name),
+            ) { Text(stringResource(R.string.whisper_download)) }
           }
         }
       }
@@ -180,8 +191,22 @@ fun WhisperSection(viewModel: WhisperViewModel = hiltViewModel()) {
     Text(stringResource(R.string.whisper_mobile_data), modifier = Modifier.weight(1f))
     Switch(checked = mobileData, onCheckedChange = null)
   }
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .heightIn(min = 56.dp)
+        .toggleable(value = anyLanguage, role = Role.Switch) { viewModel.setAnyLanguage(it) }
+        .padding(horizontal = 16.dp),
+  ) {
+    Text(stringResource(R.string.whisper_any_language), modifier = Modifier.weight(1f))
+    Switch(checked = anyLanguage, onCheckedChange = null)
+  }
   HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
 }
+
+private const val QUARTER = 25
 
 private fun labelOf(model: WhisperModel): Int =
   when (model) {

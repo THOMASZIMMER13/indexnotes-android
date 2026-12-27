@@ -120,8 +120,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * L'éditeur : « Retour », « Déplacer », « Supprimer » et « Plus d'options » (partager, exporter)
- * en haut ; le dossier et l'état d'enregistrement ; le titre ; « Dicter » et « Ajouter une case
- * à cocher » ; les cases à cocher de la note ; le texte. Une nouvelle note met le focus sur le titre.
+ * en haut ; le dossier et l'état d'enregistrement ; le titre, puis aussitôt le texte ; les cases à
+ * cocher de la note ; « Outils » (dicter, listes, titres, lecture…) ; les pièces jointes et les
+ * liens. Une nouvelle note met le focus sur le titre.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -449,6 +450,90 @@ fun EditorScreen(
         modifier = Modifier.fillMaxWidth().focusRequester(titleFocus),
       )
 
+      if (readOnly) {
+        Text(
+          stringResource(R.string.note_read_only),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(top = 8.dp),
+        )
+      }
+
+      if (reading) {
+        ReadingView(textBlocks(body))
+      } else {
+        OutlinedTextField(
+          value = bodyValue,
+          onValueChange = { value ->
+            bodyValue = value
+            viewModel.setBody(value.text)
+          },
+          enabled = loaded && readOnly.not(),
+          label = { Text(stringResource(R.string.editor_body_label)) },
+          keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .heightIn(min = 240.dp)
+              .padding(top = 12.dp, bottom = 12.dp)
+              // Alt+↓ / Alt+↑: next or previous line; with Shift, heading to heading
+              .onPreviewKeyEvent { event ->
+                val down = event.key == Key.DirectionDown
+                if (event.type != KeyEventType.KeyDown || event.isAltPressed.not() || (down || event.key == Key.DirectionUp).not()) {
+                  false
+                } else {
+                  goToBlock(down, event.isShiftPressed)
+                  true
+                }
+              }.semantics {
+                customActions =
+                  listOf(
+                    CustomAccessibilityAction(nextBlockLabel) { goToBlock(true, false) },
+                    CustomAccessibilityAction(previousBlockLabel) { goToBlock(false, false) },
+                    CustomAccessibilityAction(nextHeadingLabel) { goToBlock(true, true) },
+                    CustomAccessibilityAction(previousHeadingLabel) { goToBlock(false, true) },
+                  ) +
+                  listOfNotNull(
+                    linkAt(bodyValue.text, bodyValue.selection.start)?.let { link ->
+                      CustomAccessibilityAction(resources.getString(R.string.link_open, link)) {
+                        openLink(link)
+                        true
+                      }
+                    },
+                  )
+              },
+        )
+      }
+
+      if (items.isNotEmpty()) {
+        Text(
+          stringResource(R.string.checklist_header, items.count { it.checked }, items.size),
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
+        )
+        items.forEach { item ->
+          // une case : lue « Pain, case à cocher, non cochée » ; double-tap pour la cocher
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(value = item.checked, role = Role.Checkbox, onValueChange = { viewModel.toggleChecklist(item.line) }),
+          ) {
+            Checkbox(checked = item.checked, onCheckedChange = null)
+            Text(item.text.ifBlank { stringResource(R.string.checklist_empty_item) }, modifier = Modifier.padding(start = 12.dp))
+          }
+        }
+      }
+
+      // a heading: TalkBack goes to the tools in one gesture, without crossing the text
+      Text(
+        stringResource(R.string.editor_tools),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 16.dp).semantics { heading() },
+      )
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
         OutlinedButton(
           enabled = loaded,
@@ -580,14 +665,6 @@ fun EditorScreen(
         modifier = Modifier.padding(top = 4.dp),
       )
 
-      if (readOnly) {
-        Text(
-          stringResource(R.string.note_read_only),
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(top = 8.dp),
-        )
-      }
-
       AttachmentsSection(
         locked = locked,
         onInsertText = { text -> viewModel.appendDictation(text) },
@@ -599,75 +676,6 @@ fun EditorScreen(
         onOpen = onOpenNote,
         onCreate = openLink,
       )
-
-      if (items.isNotEmpty()) {
-        Text(
-          stringResource(R.string.checklist_header, items.count { it.checked }, items.size),
-          style = MaterialTheme.typography.titleSmall,
-          color = MaterialTheme.colorScheme.primary,
-          modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
-        )
-        items.forEach { item ->
-          // une case : lue « Pain, case à cocher, non cochée » ; double-tap pour la cocher
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .toggleable(value = item.checked, role = Role.Checkbox, onValueChange = { viewModel.toggleChecklist(item.line) }),
-          ) {
-            Checkbox(checked = item.checked, onCheckedChange = null)
-            Text(item.text.ifBlank { stringResource(R.string.checklist_empty_item) }, modifier = Modifier.padding(start = 12.dp))
-          }
-        }
-      }
-
-      if (reading) {
-        ReadingView(textBlocks(body))
-      } else {
-        OutlinedTextField(
-          value = bodyValue,
-          onValueChange = { value ->
-            bodyValue = value
-            viewModel.setBody(value.text)
-          },
-          enabled = loaded && readOnly.not(),
-          label = { Text(stringResource(R.string.editor_body_label)) },
-          keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .heightIn(min = 240.dp)
-              .padding(top = 12.dp, bottom = 12.dp)
-              // Alt+↓ / Alt+↑: next or previous line; with Shift, heading to heading
-              .onPreviewKeyEvent { event ->
-                val down = event.key == Key.DirectionDown
-                if (event.type != KeyEventType.KeyDown || event.isAltPressed.not() || (down || event.key == Key.DirectionUp).not()) {
-                  false
-                } else {
-                  goToBlock(down, event.isShiftPressed)
-                  true
-                }
-              }.semantics {
-                customActions =
-                  listOf(
-                    CustomAccessibilityAction(nextBlockLabel) { goToBlock(true, false) },
-                    CustomAccessibilityAction(previousBlockLabel) { goToBlock(false, false) },
-                    CustomAccessibilityAction(nextHeadingLabel) { goToBlock(true, true) },
-                    CustomAccessibilityAction(previousHeadingLabel) { goToBlock(false, true) },
-                  ) +
-                  listOfNotNull(
-                    linkAt(bodyValue.text, bodyValue.selection.start)?.let { link ->
-                      CustomAccessibilityAction(resources.getString(R.string.link_open, link)) {
-                        openLink(link)
-                        true
-                      }
-                    },
-                  )
-              },
-        )
-      }
     }
   }
 

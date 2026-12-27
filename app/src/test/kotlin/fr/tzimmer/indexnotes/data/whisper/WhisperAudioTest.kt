@@ -33,4 +33,53 @@ class WhisperAudioTest {
     assertEquals(4, output.size)
     assertEquals(0.05f, output[1], 0.001f)
   }
+
+  /** Loud everywhere, but silent for half a second at [silences] (in seconds). */
+  private fun speech(
+    rate: Int,
+    seconds: Int,
+    vararg silences: Double,
+  ) = ShortArray(rate * seconds) { index ->
+    val at = index.toDouble() / rate
+    if (silences.any { at >= it && at < it + 0.5 }) {
+      0
+    } else if (index % 2 == 0) {
+      8_000
+    } else {
+      -8_000
+    }
+  }
+
+  @Test
+  fun `a long sound is cut where nobody speaks, without losing anything`() {
+    val rate = 16_000
+    val blocks = SoundBlocks(rate, channels = 1, seconds = 20)
+    val sizes = mutableListOf<Int>()
+    for (sample in speech(rate, 50, 14.0, 33.0)) {
+      blocks.add(sample)
+      blocks.next()?.let { sizes += it.size }
+    }
+    blocks.rest()?.let { sizes += it.size }
+
+    assertEquals(3, sizes.size)
+    assertEquals(50 * rate, sizes.sum())
+    assertEquals(14.25, sizes[0].toDouble() / rate, 0.2)
+    assertEquals(33.25, (sizes[0] + sizes[1]).toDouble() / rate, 0.2)
+    assertEquals(null, blocks.rest())
+  }
+
+  @Test
+  fun `two channels are mixed as they come`() {
+    val blocks = SoundBlocks(WHISPER_RATE, channels = 2, seconds = 1)
+    listOf<Short>(16_384, 0, -16_384, -16_384).forEach { blocks.add(it) }
+
+    assertEquals(listOf(0.25f, -0.5f), blocks.rest()?.toList())
+  }
+
+  @Test
+  fun `a sound without any silence is still cut`() {
+    val loud = ShortArray(1_000) { 5_000 }
+    val cut = quietestCut(loud, loud.size, from = 500, window = 100)
+    assertEquals(true, cut in 500..1_000)
+  }
 }

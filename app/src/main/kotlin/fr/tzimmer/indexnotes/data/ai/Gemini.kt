@@ -96,6 +96,7 @@ class GeminiClient
     ): String =
       withContext(Dispatchers.IO) {
         val apiKey = key.get() ?: throw GeminiException(0, "no key")
+        if (bytes.size > MAX_BYTES) throw GeminiException(HTTP_TOO_LARGE, "14 Mo au plus")
         val inline = JSONObject().put("mime_type", mime).put("data", Base64.getEncoder().encodeToString(bytes))
         val parts = JSONArray().put(JSONObject().put("text", instruction)).put(JSONObject().put("inline_data", inline))
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts)))
@@ -122,6 +123,10 @@ class GeminiClient
     private companion object {
       const val BASE = "https://generativelanguage.googleapis.com/v1beta"
       const val MODEL = "gemini-3.5-flash"
+      const val HTTP_TOO_LARGE = 413
+
+      // a request holds 20 MB at most, and Base64 makes the file a third bigger
+      const val MAX_BYTES = 14 * 1024 * 1024
       const val CONNECT_SECONDS = 15L
       const val READ_SECONDS = 180L
       const val MAX_ERROR = 200
