@@ -3,7 +3,7 @@ plugins {
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.hilt.android)
   id("com.google.devtools.ksp")
-  id("org.jmailen.kotlinter") version "5.7.0"
+  id("org.jmailen.kotlinter") version "6.0.0"
 }
 
 // whisper.cpp needs the NDK: built on the CI (or with -Pwhisper), not for a quick local check
