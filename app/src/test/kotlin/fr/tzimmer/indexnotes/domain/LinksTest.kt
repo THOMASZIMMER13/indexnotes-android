@@ -47,4 +47,15 @@ class LinksTest {
     assertEquals("Voir [[Courses]] demain", edit.text)
     assertEquals(16, edit.cursor)
   }
+
+  @Test
+  fun `the links follow a renamed note, and only them`() {
+    val body = "Voir [[Courses]], [[courses ]] et [[Courses de Noël]]. Courses."
+
+    assertEquals("Voir [[Marché]], [[Marché]] et [[Courses de Noël]]. Courses.", renameLinks(body, "Courses", "Marché"))
+    assertEquals(false, canBeLinked("a [b]"))
+    assertEquals(false, canBeLinked(" "))
+    assertEquals(true, canBeLinked("Prix : 5 \$1"))
+    assertEquals("[[5 \$1]]", renameLinks("[[a]]", "a", "5 \$1"))
+  }
 }

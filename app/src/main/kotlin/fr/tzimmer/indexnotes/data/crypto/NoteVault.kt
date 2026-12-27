@@ -103,18 +103,23 @@ class NoteVault
     fun markUploaded() = prefs.edit { putBoolean(KEY_UPLOADED, true) }
 
     /**
-     * The key file found on Drive. When this phone has no key, the recovery code is asked. When
-     * it made its own key at the same moment, without sending it yet, the one of Drive wins.
+     * The key file found on Drive. When this phone has no key, the recovery code is asked. When it
+     * made its own without sending it yet, the one of Drive wins. A key already sent only gives
+     * way when [unreadable]: Drive holds notes locked with the other one. Its recovery code is
+     * then asked, and the locked notes here, readable all along, are sent again with it.
      */
     @Synchronized
-    fun foundOnDrive(file: String) {
+    fun foundOnDrive(
+      file: String,
+      unreadable: Boolean = false,
+    ) {
       val wrapped = Regex("\"wrapped\"\\s*:\\s*\"([^\"]+)\"").find(file)?.groupValues?.get(1) ?: return
       val mine = prefs.getString(KEY_WRAPPED, null)
       if (mine == wrapped) {
         markUploaded()
         return
       }
-      if (mine != null && prefs.getBoolean(KEY_UPLOADED, false)) return
+      if (mine != null && prefs.getBoolean(KEY_UPLOADED, false) && unreadable.not()) return
       key = null
       prefs.edit {
         remove(KEY_SEALED_KEY)

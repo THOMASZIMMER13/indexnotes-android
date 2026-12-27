@@ -5,6 +5,8 @@ import androidx.glance.appwidget.updateAll
 import dagger.hilt.android.HiltAndroidApp
 import fr.tzimmer.indexnotes.data.backup.AutoBackup
 import fr.tzimmer.indexnotes.data.backup.AutoBackupWorker
+import fr.tzimmer.indexnotes.data.log.AppLog
+import fr.tzimmer.indexnotes.data.log.crashSummary
 import fr.tzimmer.indexnotes.data.recording.VoiceRecorder
 import fr.tzimmer.indexnotes.data.reminders.ReminderScheduler
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
@@ -15,6 +17,7 @@ import fr.tzimmer.indexnotes.ui.widget.NotesWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -40,10 +43,13 @@ class IndexNotesApp : Application() {
 
   @Inject lateinit var recorder: VoiceRecorder
 
+  @Inject lateinit var log: AppLog
+
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   override fun onCreate() {
     super.onCreate()
+    keepCrashes()
     BackgroundSyncWorker.schedule(this, syncPreferences.backgroundEnabled)
     autoBackup.state.value.let { AutoBackupWorker.schedule(this, it.enabled && it.folder != null) }
     scope.launch {
@@ -63,10 +69,19 @@ class IndexNotesApp : Application() {
 
     // les rappels : les alarmes suivent les notes, y compris celles reçues d'un autre appareil
     scope.launch {
-      repository.notes
-        .map { notes -> notes.mapNotNull { note -> note.reminderAt?.let { note.id to it } }.toMap() }
+      val wanted = repository.notes.map { notes -> notes.mapNotNull { note -> note.reminderAt?.let { note.id to it } }.toMap() }
+      combine(wanted, reminders.enabled) { moments, enabled -> moments to enabled }
         .distinctUntilChanged()
-        .collect { reminders.reconcile(it) }
+        .collect { (moments, _) -> reminders.reconcile(moments) }
+    }
+  }
+
+  /** What stopped the app goes in the journal of this phone (never sent), then Android does as usual. */
+  private fun keepCrashes() {
+    val android = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+      runCatching { log.log("Plantage : ${crashSummary(error)}") }
+      android?.uncaughtException(thread, error)
     }
   }
 

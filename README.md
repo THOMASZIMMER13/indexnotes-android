@@ -15,7 +15,7 @@ IndexNotes est une application Android de prise de notes organisées en **dossie
 - **Recherche** en direct dans les titres et le texte, sans tenir compte des accents ni des majuscules.
 - **Éditeur** avec enregistrement automatique ; déplacer ou supprimer une note avec confirmation.
 - **Hors ligne** : tout est enregistré sur le téléphone.
-- **Synchronisation Google Drive** : connexion avec le compte Google (accès limité aux seuls fichiers d'IndexNotes), un dossier « IndexNotes » dans votre Drive avec un fichier JSON par note et par dossier. Synchronisation à l'ouverture, quelques secondes après chaque modification, au retour du réseau et à la demande ; en cas de conflit, la modification la plus récente l'emporte. États affichés et lus par TalkBack : non connecté, en cours, synchronisé, hors ligne, erreur.
+- **Synchronisation Google Drive** : connexion avec le compte Google (accès limité aux seuls fichiers d'IndexNotes), un dossier « IndexNotes » dans votre Drive avec un fichier JSON par note et par dossier. Synchronisation à l'ouverture, quelques secondes après chaque modification, au retour du réseau et à la demande ; deux modifications d'une même note sont fusionnées quand elles touchent des lignes différentes, sinon les deux versions sont gardées. Un fichier absent de Drive est renvoyé, jamais effacé du téléphone : seule une suppression faite par l'utilisateur supprime. États affichés et lus par TalkBack : non connecté, en cours, synchronisé, hors ligne, erreur.
 
 - **Supprimées récemment** : dossiers et notes supprimés gardés 30 jours, avec restauration ou suppression définitive (aussi sur Drive).
 - **Listes à cocher** dans une note (format Markdown `- [ ]`), cochées d'un double-tap avec TalkBack.
@@ -30,11 +30,15 @@ IndexNotes est une application Android de prise de notes organisées en **dossie
 - Titres de section pour naviguer vite, annonces vocales des actions (dossier créé, note déplacée, tri changé…).
 - Cibles tactiles d'au moins 48 dp, couleurs à fort contraste, thème clair et sombre.
 
+- **Partage de dossiers entre personnes** sur Google Drive, chiffré si on le souhaite.
+- **Chiffrement** des notes verrouillées avant leur envoi sur Drive, avec un code de récupération.
+- **Pièces jointes et notes vocales** (écran éteint compris), texte des photos lu sur le téléphone, transcription sur le téléphone avec Whisper ou avec votre clé Gemini.
+- **Sauvegardes** complètes en ZIP (notes, pièces jointes, versions), chiffrées par mot de passe, à la demande ou chaque semaine.
+
 ### À venir
 - **Mise à jour depuis l'app**, quand le dépôt sera public (un dépôt privé exigerait un jeton GitHub dans l'APK).
-- **Partage de dossiers entre personnes** sur Google Drive.
 
-> Le verrouillage protège l'affichage sur le téléphone ; dans Google Drive, le fichier de la note reste lisible par votre compte.
+> Une note verrouillée n'est lisible sur Google Drive par personne, une fois le chiffrement configuré ; sinon elle reste sur le téléphone.
 
 ## Architecture
 
@@ -51,6 +55,15 @@ IndexNotes est une application Android de prise de notes organisées en **dossie
 ./gradlew assembleRelease  # version signée (clés dans les secrets de la CI)
 ./gradlew testDebugUnitTest
 ```
+
+La transcription sur le téléphone (whisper.cpp, en C++) n'est compilée que sur la CI, ou avec `-Pwhisper` ; elle demande alors le NDK et CMake :
+
+```
+./gradlew assembleDebug -Pwhisper
+tools/whisper-check/run.sh   # une vraie transcription sur l'ordinateur, avec le pont natif de l'app
+```
+
+Les tests de synchronisation (`app/src/androidTest/…/sync`) font vivre plusieurs téléphones simulés autour d'un faux Google Drive : coupures réseau à chaque requête, suppressions croisées, milliers d'actions au hasard. Ils tournent sur l'émulateur de la CI.
 
 Chaque push lance la vérification du format Kotlin, les tests unitaires et Android Lint, puis construit l'APK.
 

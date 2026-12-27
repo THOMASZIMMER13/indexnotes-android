@@ -14,6 +14,7 @@ set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(GGML_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GGML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 FetchContent_Declare(
   whisper
@@ -23,6 +24,12 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(whisper)
 
 add_library(whisperjni SHARED whisper_jni.c)
-target_link_libraries(whisperjni PRIVATE whisper log)
-# Android 15 and later: native code aligned on 16 KB pages
-target_link_options(whisperjni PRIVATE "-Wl,-z,max-page-size=16384")
+if(ANDROID)
+  target_link_libraries(whisperjni PRIVATE whisper log)
+  # Android 15 and later: native code aligned on 16 KB pages
+  target_link_options(whisperjni PRIVATE "-Wl,-z,max-page-size=16384")
+else()
+  # tools/whisper-check: the same bridge tried on the CI's computer
+  target_include_directories(whisperjni PRIVATE "${HOST_JAVA_HOME}/include" "${HOST_JAVA_HOME}/include/linux")
+  target_link_libraries(whisperjni PRIVATE whisper)
+endif()

@@ -61,6 +61,7 @@ import fr.tzimmer.indexnotes.data.backup.AutoBackup
 import fr.tzimmer.indexnotes.data.backup.AutoBackupState
 import fr.tzimmer.indexnotes.data.crypto.NoteVault
 import fr.tzimmer.indexnotes.data.crypto.VaultStatus
+import fr.tzimmer.indexnotes.data.reminders.ReminderScheduler
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.data.sync.BackgroundSyncWorker
 import fr.tzimmer.indexnotes.data.sync.DriveSyncManager
@@ -91,8 +92,13 @@ class SettingsViewModel
     private val repository: NotesRepository,
     private val sync: DriveSyncManager,
     private val autoBackup: AutoBackup,
+    private val reminders: ReminderScheduler,
   ) : ViewModel() {
     val backupState: StateFlow<AutoBackupState> = autoBackup.state
+
+    val remindersHere: StateFlow<Boolean> = reminders.enabled
+
+    fun setRemindersHere(enabled: Boolean) = reminders.setEnabled(enabled)
 
     fun setBackupFolder(tree: Uri) = autoBackup.setFolder(tree)
 
@@ -170,6 +176,7 @@ fun SettingsScreen(
   viewModel: SettingsViewModel = hiltViewModel(),
 ) {
   val background by viewModel.background.collectAsStateWithLifecycle()
+  val remindersHere by viewModel.remindersHere.collectAsStateWithLifecycle()
   val format2 by viewModel.format2.collectAsStateWithLifecycle()
   val status by viewModel.vaultStatus.collectAsStateWithLifecycle()
   val waiting by viewModel.waiting.collectAsStateWithLifecycle()
@@ -255,6 +262,23 @@ fun SettingsScreen(
           Text(stringResource(R.string.format2_detail), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = format2, onCheckedChange = null)
+      }
+      HorizontalDivider()
+
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .heightIn(min = 72.dp)
+            .toggleable(value = remindersHere, role = Role.Switch) { viewModel.setRemindersHere(it) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+      ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+          Text(stringResource(R.string.reminders_here), style = MaterialTheme.typography.titleMedium)
+          Text(stringResource(R.string.reminders_here_detail), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = remindersHere, onCheckedChange = null)
       }
       HorizontalDivider()
 

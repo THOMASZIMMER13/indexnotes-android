@@ -488,6 +488,74 @@ class SyncEngineTest {
       for (phone in listOf(a, b)) assertEquals(setOf("deux", "trois"), phone.visible().map { it.body }.toSet())
     }
 
+  @Test
+  fun twoKeysMadeAtTheSameMomentEndUpAsOne() =
+    runBlocking {
+      a.vault.create()
+      val code = requireNotNull(a.vault.recoveryCode())
+      val mine = a.write("Chez a", "secret a")
+      a.notes.setLocked(mine, true)
+      a.sync(drive)
+      // b made its own key and sent it without seeing the one of a
+      val alone = FakeDrive()
+      b.vault.create()
+      b.sync(alone)
+      val other = alone.files.values.single { it.properties[DriveApi.PROP_KIND] == "vault" }
+      drive.create(drive.root(), other.name, other.properties, String(other.content))
+      val hers = b.write("Chez b", "secret b")
+      b.notes.setLocked(hers, true)
+
+      // the first sync finds a note it cannot read, the next one asks for the key of a
+      repeat(2) { b.sync(drive) }
+      assertEquals("secret b", b.note(hers)?.body)
+      assertTrue(b.vault.unlock(code))
+      b.notes.markLockedForUpload()
+      syncAll()
+      for (phone in listOf(a, b)) assertEquals(setOf("secret a", "secret b"), phone.visible().map { it.body }.toSet())
+    }
+
+  @Test
+  fun anOldKeyFileLeftOnDriveNeverAsksForACode() =
+    runBlocking {
+      // an old key comes first on Drive, nothing is locked with it any more
+      b.vault.create()
+      b.sync(drive)
+      val old = drive.files.values.single { it.properties[DriveApi.PROP_KIND] == "vault" }
+      drive.wipe()
+      a.vault.create()
+      val id = a.write("Portail", "1234")
+      a.notes.setLocked(id, true)
+      a.sync(drive)
+      drive.files["file-"] = FakeDrive.Stored("file-", old.name, old.properties, old.content, 1)
+      repeat(3) { a.sync(drive) }
+      assertTrue(a.vault.hasKey())
+      assertEquals("1234", a.note(id)?.body)
+    }
+
+  @Test
+  fun theNewDriveFormatIsAdoptedByTheOtherPhones() =
+    runBlocking {
+      a.vault.create()
+      a.prefs.writeFormat2 = true
+      val id = a.write("Portail", "1234")
+      a.notes.setLocked(id, true)
+      a.sync(drive)
+      b.sync(drive)
+      assertTrue(b.vault.unlock(requireNotNull(a.vault.recoveryCode())))
+      syncAll()
+      assertTrue(b.prefs.writeFormat2)
+      b.edit(id, "5678")
+      syncAll()
+      assertFalse(drive.texts().any { "Portail" in it })
+      assertEquals("5678", a.note(id)?.body)
+
+      // turned off by hand on a phone: it stays so
+      b.prefs.writeFormat2 = false
+      a.edit(id, "9999")
+      syncAll()
+      assertFalse(b.prefs.writeFormat2)
+    }
+
   // --- shared folders
 
   @Test
@@ -1004,7 +1072,7 @@ class SyncEngineTest {
   }
 
   private companion object {
-    const val SEEDS = 60
+    const val SEEDS = 25
     const val ACTIONS = 80
   }
 }

@@ -18,8 +18,10 @@ android {
     applicationId = "fr.tzimmer.indexnotes"
     minSdk = 28
     targetSdk = 37
-    versionCode = 1
-    versionName = "0.1.0"
+    // the number of the CI run: each published version is above the one before
+    val run = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+    versionCode = 1 + run
+    versionName = "0.2.$run"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

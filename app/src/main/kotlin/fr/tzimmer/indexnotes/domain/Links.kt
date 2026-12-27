@@ -60,3 +60,16 @@ fun insertLink(
   val link = "[[${title.trim()}]]"
   return TextEdit(text.substring(0, at) + link + text.substring(at), at + link.length)
 }
+
+/** [body] with its links to the note named [from] now leading to [to]; the rest is untouched. */
+fun renameLinks(
+  body: String,
+  from: String,
+  to: String,
+): String {
+  val old = normalize(from.trim())
+  return LINK.replace(body) { match -> if (normalize(match.groupValues[1].trim()) == old) "[[${to.trim()}]]" else match.value }
+}
+
+/** A title that a link can hold: no brackets, on one line. */
+fun canBeLinked(title: String): Boolean = title.isNotBlank() && title.none { it == '[' || it == ']' || it == '\n' }

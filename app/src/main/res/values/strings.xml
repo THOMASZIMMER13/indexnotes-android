@@ -261,6 +261,8 @@
     <string name="reminder_removed">Rappel supprimé</string>
     <string name="reminder_done">Rappel défini : %1$s</string>
     <string name="reminder_done_silent">Rappel défini : %1$s. Les notifications d\'IndexNotes sont désactivées : il ne s\'affichera pas.</string>
+    <string name="reminders_here">Rappels sur cet appareil</string>
+    <string name="reminders_here_detail">Désactivé, les rappels continuent de sonner sur tes autres appareils.</string>
     <string name="reminder_channel">Rappels</string>
     <string name="reminder_notification_title">Rappel : %1$s</string>
     <string name="reminder_locked_note">note verrouillée</string>

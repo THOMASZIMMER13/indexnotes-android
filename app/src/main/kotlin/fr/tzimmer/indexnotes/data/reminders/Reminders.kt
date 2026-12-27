@@ -30,6 +30,9 @@ import fr.tzimmer.indexnotes.ui.navigation.LaunchAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -48,8 +51,19 @@ class ReminderScheduler
     private val alarms = context.getSystemService(AlarmManager::class.java)
     private val prefs = context.getSharedPreferences("reminders", Context.MODE_PRIVATE)
 
+    private val _enabled = MutableStateFlow(prefs.getBoolean(KEY_ENABLED, true))
+
+    /** The reminders ring on this device; off, they still ring on the others. */
+    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+
+    fun setEnabled(enabled: Boolean) {
+      prefs.edit { putBoolean(KEY_ENABLED, enabled) }
+      _enabled.value = enabled
+    }
+
     /** [reminders]: note id to moment. A missed reminder (phone off) rings right away. */
-    fun reconcile(reminders: Map<String, Long>) {
+    fun reconcile(all: Map<String, Long>) {
+      val reminders = if (_enabled.value) all else emptyMap()
       val scheduled = prefs.getStringSet(KEY_SCHEDULED, emptySet()).orEmpty()
       (scheduled - reminders.keys).forEach { alarms.cancel(pending(it)) }
       val soon = System.currentTimeMillis() + MIN_DELAY_MS
@@ -94,6 +108,7 @@ class ReminderScheduler
     companion object {
       const val EXTRA_NOTE_ID = "noteId"
       const val CHANNEL_ID = "reminders"
+      private const val KEY_ENABLED = "enabled"
       private const val KEY_SCHEDULED = "scheduled"
       private const val MIN_DELAY_MS = 1_000L
     }

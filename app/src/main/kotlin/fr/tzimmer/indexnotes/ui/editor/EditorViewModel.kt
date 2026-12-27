@@ -161,6 +161,7 @@ class EditorViewModel
 
     // le contenu enregistré sur lequel l'éditeur s'appuie, pour reconnaître un conflit
     private var base: NoteContent? = null
+    private var titleAtOpening = ""
 
     private val _updatedElsewhere = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -179,6 +180,7 @@ class EditorViewModel
           _reminderAt.value = note.reminderAt
           _isNew.value = note.title.isBlank() && note.body.isBlank()
           base = NoteContent(note.title, note.body)
+          titleAtOpening = note.title
         }
         _loaded.value = true
 
@@ -323,7 +325,7 @@ class EditorViewModel
 
     override fun onCleared() {
       // l'éditeur se ferme : dernier enregistrement (et une note restée vide n'est pas gardée)
-      if (deleted.not() && _loaded.value) repository.saveOnLeave(noteId, _title.value, _body.value, base)
+      if (deleted.not() && _loaded.value) repository.saveOnLeave(noteId, _title.value, _body.value, base, titleAtOpening)
     }
 
     private companion object {

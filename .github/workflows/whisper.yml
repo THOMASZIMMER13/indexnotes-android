@@ -1,0 +1,27 @@
+name: Whisper check
+
+# A real transcription through the app's native bridge, with the model at the address the app uses:
+# when that part changes, and once a month in case the address no longer answers.
+
+on:
+  push:
+    paths:
+      - 'app/src/main/cpp/**'
+      - 'app/src/main/kotlin/fr/tzimmer/indexnotes/data/whisper/**'
+      - 'tools/whisper-check/**'
+      - '.github/workflows/whisper.yml'
+  schedule:
+    - cron: '17 5 3 * *'
+  workflow_dispatch:
+
+jobs:
+  transcribe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'zulu'
+          java-version: '25'
+      - run: tools/whisper-check/run.sh

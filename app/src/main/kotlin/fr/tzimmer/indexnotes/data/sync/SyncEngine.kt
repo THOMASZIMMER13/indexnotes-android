@@ -420,7 +420,11 @@ class SyncEngine
     ): Incoming? {
       val raw = store.read(fileId)
       val json =
-        envelopes.unwrap(raw) { id, sealed -> vault.decrypt(id, sealed) } ?: run {
+        envelopes.unwrap(raw) { id, sealed ->
+          // another device writes the new Drive format: this one does too, unless it was turned off here
+          if (prefs.format2Chosen.not()) prefs.adoptFormat2()
+          vault.decrypt(id, sealed)
+        } ?: run {
           if (envelopes.isSealed(raw)) {
             // sealed with the vault key, which this phone does not have yet
             waitingLocked++
@@ -791,9 +795,10 @@ class SyncEngine
       root: String,
       files: List<RemoteFile>,
     ) {
-      val remote = files.firstOrNull { it.properties[DriveApi.PROP_KIND] == KIND_VAULT }
+      // two phones set up at the same moment left two keys: every phone picks the same one
+      val remote = files.filter { it.properties[DriveApi.PROP_KIND] == KIND_VAULT }.minByOrNull { it.id }
       if (remote != null) {
-        vault.foundOnDrive(store.read(remote.id))
+        vault.foundOnDrive(store.read(remote.id), unreadable = vault.waiting.value > 0)
         return
       }
       val wrapped = vault.wrapped() ?: return

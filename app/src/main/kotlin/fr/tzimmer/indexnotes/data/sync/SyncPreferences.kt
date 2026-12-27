@@ -96,7 +96,17 @@ class SyncPreferences
     /** Files are written in format 2 (locked notes sealed whole, title included). */
     var writeFormat2: Boolean
       get() = prefs.getBoolean(KEY_FORMAT_2, false)
-      set(value) = prefs.edit { putBoolean(KEY_FORMAT_2, value) }
+      set(value) =
+        prefs.edit {
+          putBoolean(KEY_FORMAT_2, value)
+          putBoolean(KEY_FORMAT_2_CHOSEN, true)
+        }
+
+    /** The switch was used on this device: its choice is respected. */
+    val format2Chosen: Boolean get() = prefs.getBoolean(KEY_FORMAT_2_CHOSEN, false)
+
+    /** Another device of the account seals the titles of locked notes: this one follows. */
+    fun adoptFormat2() = prefs.edit { putBoolean(KEY_FORMAT_2, true) }
 
     /** Where Drive receives a big file being sent ([key]), to go on after a lost network. */
     fun uploadAddress(key: String): String? = prefs.getString(KEY_UPLOAD + key, null)
@@ -176,6 +186,7 @@ class SyncPreferences
       const val KEY_UPLOAD = "upload_"
       const val KEY_SHARED_PENDING = "shared_pending"
       const val KEY_FORMAT_2 = "write_format_2"
+      const val KEY_FORMAT_2_CHOSEN = "write_format_2_chosen"
       const val KEY_BACKGROUND = "background_sync"
       const val KEY_BACKGROUND_ERROR = "background_error"
       const val KEY_KNOWN = "known_"

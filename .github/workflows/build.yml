@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
 
       - name: Set Up JDK
         uses: actions/setup-java@v5
@@ -23,12 +23,19 @@ jobs:
 
       # Accepts the SDK licences so AGP downloads compileSdk 37 / build-tools 37.0.0 itself.
       - name: Set Up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
+
+      # whisper.cpp, fetched and compiled once per version of its build files
+      - name: Cache the native build
+        uses: actions/cache@v5
+        with:
+          path: app/.cxx
+          key: whisper-${{ runner.os }}-${{ hashFiles('app/src/main/cpp/**', 'app/build.gradle.kts') }}
 
       - name: Change wrapper permissions
         run: chmod +x ./gradlew
@@ -41,7 +48,7 @@ jobs:
 
       - name: Upload unit test report
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: unit-test-report
           path: app/build/reports/tests/testDebugUnitTest/
@@ -52,7 +59,7 @@ jobs:
 
       - name: Upload lint report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: lint-report
           path: app/build/reports/lint-results-debug.html
@@ -82,7 +89,7 @@ jobs:
           cp app/build/outputs/apk/release/*.apk "$RUNNER_TEMP/IndexNotes.apk"
 
       - name: Upload release APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: IndexNotes-${{ github.sha }}
           path: ${{ runner.temp }}/IndexNotes.apk

@@ -15,13 +15,16 @@ import fr.tzimmer.indexnotes.domain.Folder
 import fr.tzimmer.indexnotes.domain.ImportedNote
 import fr.tzimmer.indexnotes.domain.Note
 import fr.tzimmer.indexnotes.domain.PendingPurge
+import fr.tzimmer.indexnotes.domain.canBeLinked
 import fr.tzimmer.indexnotes.domain.checklistItems
 import fr.tzimmer.indexnotes.domain.conflictTitle
 import fr.tzimmer.indexnotes.domain.folderWithDescendants
 import fr.tzimmer.indexnotes.domain.ftsExpression
 import fr.tzimmer.indexnotes.domain.fuzzyMatches
 import fr.tzimmer.indexnotes.domain.isTrashExpired
+import fr.tzimmer.indexnotes.domain.normalize
 import fr.tzimmer.indexnotes.domain.parseSearch
+import fr.tzimmer.indexnotes.domain.renameLinks
 import fr.tzimmer.indexnotes.domain.toggleChecklistItem
 import fr.tzimmer.indexnotes.domain.trigramExpression
 import kotlinx.coroutines.CoroutineScope
@@ -269,6 +272,25 @@ class NotesRepository
 
     val trashedNotes: Flow<List<Note>> = noteDao.observeTrashed().map { list -> list.map { it.toNote() } }
 
+    /**
+     * The note [id] has a new title: the links of the other notes ("[[Ancien titre]]") follow it.
+     * Not when another note still has the old title: the links may be meant for that one.
+     */
+    private suspend fun linksFollow(
+      id: String,
+      from: String,
+    ) {
+      val note = noteDao.get(id) ?: return
+      if (note.deletedAt != null || canBeLinked(from).not() || canBeLinked(note.title).not()) return
+      if (normalize(note.title) == normalize(from)) return
+      val others = noteDao.getAll().filter { it.id != id && it.deletedAt == null }
+      if (others.any { normalize(it.title) == normalize(from) }) return
+      for (other in others) {
+        val body = renameLinks(other.body, from, note.title)
+        if (body != other.body) noteDao.setContent(other.id, other.title, body, clock())
+      }
+    }
+
     /** Remet la note en place : dans son dossier s'il existe encore, sinon sans dossier. */
     suspend fun restoreNote(id: String) {
       val note = noteDao.get(id) ?: return
@@ -425,9 +447,11 @@ class NotesRepository
       title: String,
       body: String,
       base: NoteContent?,
+      titleBefore: String,
     ) {
       persistScope.launch {
         updateNote(id, title, body, base)
+        linksFollow(id, titleBefore)
         discardIfEmpty(id)
       }
     }
