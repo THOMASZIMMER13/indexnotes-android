@@ -127,6 +127,12 @@ ksp {
   arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// google and libre write the same schema file: one after the other, or one reads it half written
+abstract class SchemaTurn : BuildService<BuildServiceParameters.None>
+
+val schemaTurn = gradle.sharedServices.registerIfAbsent("schemaTurn", SchemaTurn::class) { maxParallelUsages = 1 }
+tasks.matching { it.name.startsWith("ksp") }.configureEach { usesService(schemaTurn) }
+
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.ui)
