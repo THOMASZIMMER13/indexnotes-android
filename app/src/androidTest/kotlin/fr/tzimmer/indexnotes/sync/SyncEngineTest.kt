@@ -847,7 +847,13 @@ class SyncEngineTest {
   @Test
   fun anyOrderOfEventsEndsTheSameEverywhereWithNothingLost() =
     runBlocking {
-      repeat(SEEDS) { seed -> randomLife(seed) }
+      repeat(SEEDS) { seed -> randomLife(seed, FakeDrive("vie$seed@example.com")) }
+    }
+
+  @Test
+  fun anyOrderOfEventsThroughAWebDavServerEndsTheSameEverywhereWithNothingLost() =
+    runBlocking {
+      repeat(SEEDS) { seed -> randomLife(seed, MiniWebDav()) }
     }
 
   /**
@@ -855,9 +861,11 @@ class SyncEngineTest {
    * per writing: at the end all phones hold the same notes, and a word can only be missing if a
    * phone that had seen it rewrote or deleted it.
    */
-  private suspend fun randomLife(seed: Int) {
+  private suspend fun randomLife(
+    seed: Int,
+    cloud: Cloud,
+  ) {
     val random = Random(seed)
-    val store = FakeDrive("vie$seed@example.com")
     val phones = List(3) { device("life-$seed-$it", drift = listOf(0L, -7_200_000L, 3_600_000L)[it]) }
     val first = phones.first()
     val history = mutableListOf<String>()
@@ -991,26 +999,26 @@ class SyncEngineTest {
         }
 
         else -> {
-          store.requests = 0
-          store.failAt = if (random.nextInt(3) == 0) 1 + random.nextInt(25) else 0
-          store.failAfterwards = random.nextBoolean()
-          history += "${phone.name} syncs, network lost at ${store.failAt}"
+          cloud.requests = 0
+          cloud.failAt = if (random.nextInt(3) == 0) 1 + random.nextInt(25) else 0
+          cloud.failAfterwards = random.nextBoolean()
+          history += "${phone.name} syncs, network lost at ${cloud.failAt}"
           try {
-            phone.sync(store, full = random.nextInt(3) > 0)
+            phone.sync(cloud.store(), full = random.nextInt(3) > 0)
           } catch (error: DriveException) {
             throw error
           } catch (error: IOException) {
             Unit
           }
-          store.failAt = 0
+          cloud.failAt = 0
         }
       }
     }
 
     first.vault.create()
-    first.sync(store)
+    first.sync(cloud.store())
     phones.drop(1).forEach {
-      it.sync(store)
+      it.sync(cloud.store())
       assertTrue(it.vault.unlock(requireNotNull(first.vault.recoveryCode())))
     }
     // some phones already write the new Drive format, others not yet
@@ -1021,9 +1029,9 @@ class SyncEngineTest {
     val wiped = seed % 5 == 0
     if (wiped) {
       history += "Drive folder erased"
-      store.wipe()
+      cloud.wipe()
     }
-    repeat(6) { phones.forEach { it.sync(store) } }
+    repeat(6) { phones.forEach { it.sync(cloud.store()) } }
 
     val story = "seed $seed\n" + history.joinToString("\n")
 
@@ -1062,9 +1070,9 @@ class SyncEngineTest {
       if (first.note(noteId) != null) assertTrue("$story\n$file is missing", file in first.attached(noteId))
     }
     // nothing left to do: a last sync sends and erases nothing
-    val before = store.files.keys.toList()
-    phones.forEach { it.sync(store) }
-    assertEquals(story, before, store.files.keys.toList())
+    val before = cloud.fileNames()
+    phones.forEach { it.sync(cloud.store()) }
+    assertEquals(story, before, cloud.fileNames())
     phones.forEach {
       it.close()
       devices -= it

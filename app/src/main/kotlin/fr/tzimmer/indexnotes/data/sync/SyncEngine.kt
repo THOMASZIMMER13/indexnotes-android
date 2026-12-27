@@ -110,7 +110,8 @@ class SyncEngine
       syncVault(store, root, files)
       // shared folders first: their items are then left out of the personal sync
       prefs.sharedPending = false
-      val shared = sharedFolders.syncAll(store, files, vault.hasKey())
+      // shared folders live on Google Drive: elsewhere, their notes are synced like the others
+      val shared = if (store.sharing) sharedFolders.syncAll(store, files, vault.hasKey()) else emptySet()
       val now = clock()
 
       val erased = applyPurges(store, root, files, shared, now)
@@ -574,9 +575,10 @@ class SyncEngine
       for (file in store.list(root)) {
         val kind = file.properties[DriveApi.PROP_KIND]?.let { kindOf(it) } ?: continue
         val id = file.properties[DriveApi.PROP_ID] ?: continue
-        val remoteHash = file.sha256 ?: continue
         val state = syncStates.get(nameOf(kind), id, PROVIDER_DRIVE) ?: continue
         if (state.remoteId != file.id) continue
+        // Drive gives the SHA-256 of its files, a WebDAV server does not: the file is read
+        val remoteHash = file.sha256 ?: sha256Hex(store.read(file.id))
         checked++
         if (remoteHash.equals(state.contentHash, ignoreCase = true).not()) changed += kind to id
       }
@@ -758,7 +760,8 @@ class SyncEngine
       val noteId = file.properties[PROP_NOTE] ?: return
       // the note comes first; its files at the next sync
       if (noteDao.get(noteId) == null) return
-      val raw = store.readBytes(file.id)
+      val joined = store.readJoined(file)
+      val raw = joined.content
       if (file.properties[PROP_SEALED] == "1") {
         val inner =
           vault.decrypt(id, String(raw)) ?: run {
@@ -768,8 +771,8 @@ class SyncEngine
         val (name, mime, data) = inner.split('\n', limit = 3).takeIf { it.size == 3 } ?: return
         attachmentStore.receive(id, noteId, name, mime, Base64.getDecoder().decode(data), file.id)
       } else {
-        val name = file.properties[PROP_NAME] ?: "fichier"
-        val mime = file.properties[PROP_MIME] ?: "application/octet-stream"
+        val name = joined.properties[PROP_NAME] ?: "fichier"
+        val mime = joined.properties[PROP_MIME] ?: "application/octet-stream"
         attachmentStore.receive(id, noteId, name, mime, raw, file.id)
       }
     }

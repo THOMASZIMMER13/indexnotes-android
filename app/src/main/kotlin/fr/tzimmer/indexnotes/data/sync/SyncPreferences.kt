@@ -34,6 +34,11 @@ class SyncPreferences
       get() = prefs.getBoolean(KEY_ENABLED, false)
       set(value) = prefs.edit { putBoolean(KEY_ENABLED, value) }
 
+    /** Where the notes are synced; Google Drive for those who connected before there was a choice. */
+    var provider: SyncProvider
+      get() = SyncProvider.entries.firstOrNull { it.name == prefs.getString(KEY_PROVIDER, null) } ?: SyncProvider.GOOGLE_DRIVE
+      set(value) = prefs.edit { putString(KEY_PROVIDER, value.name) }
+
     var rootFolderId: String?
       get() = prefs.getString(KEY_ROOT, null)
       set(value) = prefs.edit { putString(KEY_ROOT, value) }
@@ -192,6 +197,7 @@ class SyncPreferences
       const val KEY_KNOWN = "known_"
       const val KEY_PENDING_DELETES = "pending_remote_deletes"
       const val KEY_ENABLED = "enabled"
+      const val KEY_PROVIDER = "provider"
       const val KEY_ROOT = "root_folder_id"
       const val KEY_LAST = "last_sync_at"
     }

@@ -16,6 +16,7 @@
     </plurals>
     <string name="section_folders">Dossiers</string>
     <string name="section_shared">Dossiers partagés</string>
+    <string name="section_sync">Synchronisation</string>
 
     <!-- Supprimées récemment -->
     <string name="trash_title">Supprimées récemment</string>
@@ -33,18 +34,20 @@
     <string name="trash_empty_all">Tout supprimer</string>
     <string name="trash_empty_all_title">Tout supprimer définitivement ?</string>
     <string name="trash_purge_title">Supprimer définitivement ?</string>
-    <string name="trash_purge_text">Ce sera effacé de ce téléphone et de Google Drive, sans retour possible.</string>
+    <string name="trash_purge_text">Ce sera effacé de ce téléphone et de tes autres appareils synchronisés, sans retour possible.</string>
     <string name="trash_restored">« %1$s » restauré</string>
     <string name="trash_purged">Supprimé définitivement</string>
 
     <!-- Synchronisation Google Drive -->
-    <string name="sync_not_connected">Google Drive : non connecté. Vos notes restent sur ce téléphone.</string>
-    <string name="sync_needs_consent">Google Drive : autorisation nécessaire</string>
-    <string name="sync_in_progress">Google Drive : synchronisation en cours…</string>
-    <string name="sync_connected">Google Drive : connecté</string>
-    <string name="sync_done">Google Drive : synchronisé %1$s</string>
-    <string name="sync_offline">Google Drive : hors ligne. Les modifications seront envoyées au retour du réseau.</string>
-    <string name="sync_error">Google Drive : erreur de synchronisation (%1$s)</string>
+    <string name="service_drive">Google Drive</string>
+    <string name="service_webdav">Serveur WebDAV</string>
+    <string name="sync_not_connected">Synchronisation : non connectée. Vos notes restent sur ce téléphone.</string>
+    <string name="sync_needs_consent">%1$s : autorisation nécessaire</string>
+    <string name="sync_in_progress">%1$s : synchronisation en cours…</string>
+    <string name="sync_connected">%1$s : connecté</string>
+    <string name="sync_done">%1$s : synchronisé %2$s</string>
+    <string name="sync_offline">%1$s : hors ligne. Les modifications seront envoyées au retour du réseau.</string>
+    <string name="sync_error">%1$s : erreur de synchronisation (%2$s)</string>
     <string name="sync_where">Tous vos dossiers et notes, dans le dossier « IndexNotes » de votre Google Drive.</string>
     <string name="sync_done_now">Synchronisation terminée</string>
     <plurals name="sync_conflicts">
@@ -54,6 +57,22 @@
     </plurals>
     <string name="note_updated_elsewhere">Note mise à jour depuis un autre appareil</string>
     <string name="subfolder_level">%1$s, sous-dossier de niveau %2$d</string>
+    <string name="sync_where_webdav">Tous vos dossiers et notes, dans le dossier « IndexNotes » de votre serveur.</string>
+    <string name="webdav_connect">Se connecter à un serveur WebDAV</string>
+    <string name="webdav_title">Serveur WebDAV</string>
+    <string name="webdav_explain">Un NAS Synology, Nextcloud, pCloud ou tout serveur WebDAV. IndexNotes y crée un dossier « IndexNotes ». Le mot de passe reste chiffré sur ce téléphone.</string>
+    <string name="webdav_address">Adresse du dossier</string>
+    <string name="webdav_address_example">Par exemple https://nas.exemple.fr:5006/home</string>
+    <string name="webdav_user">Nom d\'utilisateur</string>
+    <string name="webdav_password">Mot de passe</string>
+    <string name="webdav_sign_in">Se connecter</string>
+    <string name="webdav_trying">Connexion et essai d\'écriture…</string>
+    <string name="webdav_bad_address">Adresse non valable. Elle doit commencer par https:// : sans cela, le mot de passe circulerait en clair.</string>
+    <string name="webdav_refused">Le serveur refuse ce nom ou ce mot de passe, ou n\'autorise pas l\'écriture dans ce dossier</string>
+    <string name="webdav_no_folder">Ce dossier n\'existe pas sur le serveur, ou l\'adresse n\'est pas celle du WebDAV</string>
+    <string name="webdav_certificate">Le certificat de sécurité du serveur n\'est pas reconnu. Il faut un certificat valable, par exemple Let\'s Encrypt.</string>
+    <string name="webdav_failed">Connexion impossible : %1$s</string>
+    <string name="webdav_sign_in_again">mot de passe à saisir à nouveau : déconnecte puis reconnecte le serveur</string>
     <string name="sync_connect">Se connecter à Google Drive</string>
     <string name="sync_grant">Autoriser l\'accès à Google Drive</string>
     <string name="sync_now">Synchroniser maintenant</string>
@@ -296,8 +315,8 @@
     <string name="tag_added">Étiquette %1$s ajoutée</string>
     <string name="action_add">Ajouter</string>
     <string name="vault_section">Chiffrement des notes verrouillées</string>
-    <string name="vault_none">Non configuré : les notes verrouillées restent sur ce téléphone et ne vont pas sur Google Drive.</string>
-    <string name="vault_ready">Activé : le texte des notes verrouillées est chiffré sur ce téléphone avant d\'aller sur Google Drive. Leur titre reste lisible.</string>
+    <string name="vault_none">Non configuré : les notes verrouillées restent sur ce téléphone et ne sont pas synchronisées.</string>
+    <string name="vault_ready">Activé : le texte des notes verrouillées est chiffré sur ce téléphone avant d\'être synchronisé. Leur titre reste lisible.</string>
     <string name="vault_needs_code">Le chiffrement a été configuré sur un autre appareil. Saisissez votre code de récupération pour lire les notes verrouillées ici.</string>
     <string name="vault_create">Configurer le chiffrement</string>
     <string name="vault_create_text">IndexNotes va créer une clé de chiffrement et un code de récupération. Ce code est le seul moyen d\'ouvrir vos notes verrouillées sur un autre appareil : gardez-le dans un gestionnaire de mots de passe. Sans lui, personne ne peut les récupérer, pas même Google.</string>
@@ -312,7 +331,7 @@
     <string name="vault_checking">Vérification du code…</string>
     <string name="vault_unlocked">Code accepté : les notes verrouillées arrivent</string>
     <string name="vault_wrong_code">Code incorrect</string>
-    <string name="note_locked_encrypted">Note verrouillée. Son texte sera chiffré sur Google Drive.</string>
+    <string name="note_locked_encrypted">Note verrouillée. Son texte sera chiffré avant d\'être synchronisé.</string>
     <string name="note_locked_local">Note verrouillée. Elle reste sur ce téléphone tant que le chiffrement n\'est pas configuré dans Réglages.</string>
     <string name="note_locked_shared">Note verrouillée. Elle quitte le dossier partagé, qui n\'est pas chiffré : les autres personnes ne la verront plus.</string>
     <string name="no_screen_lock_title">Aucun verrouillage d\'écran</string>
@@ -464,8 +483,8 @@
         <item quantity="many">%d notes modifiées sur deux appareils : les deux modifications sont gardées dans chaque note</item>
         <item quantity="other">%d notes modifiées sur deux appareils : les deux modifications sont gardées dans chaque note</item>
     </plurals>
-    <string name="integrity_check">Vérifier les fichiers Drive</string>
-    <string name="integrity_detail">Compare chaque fichier de Drive avec ce que ce téléphone a envoyé ou reçu. Un fichier modifié hors d\'IndexNotes est renvoyé depuis le téléphone.</string>
+    <string name="integrity_check">Vérifier les fichiers synchronisés</string>
+    <string name="integrity_detail">Compare chaque fichier du serveur avec ce que ce téléphone a envoyé ou reçu. Un fichier modifié hors d\'IndexNotes est renvoyé depuis le téléphone.</string>
     <plurals name="integrity_ok">
         <item quantity="one">%d fichier vérifié, aucun modifié hors d\'IndexNotes</item>
         <item quantity="many">%d fichiers vérifiés, aucun modifié hors d\'IndexNotes</item>
@@ -480,9 +499,9 @@
     <string name="diff_added">Ajouté</string>
     <string name="diff_removed">Supprimé</string>
     <string name="diff_empty_line">ligne vide</string>
-    <string name="format2_title">Nouveau format Drive</string>
+    <string name="format2_title">Nouveau format des fichiers</string>
     <string name="format2_detail">Chiffre aussi les titres des notes verrouillées et vérifie chaque fichier. À activer seulement quand tous tes appareils ont cette version d\'IndexNotes : une version plus ancienne ne lirait plus tes notes. Les dossiers partagés gardent l\'ancien format, pour tes invités.</string>
-    <string name="format2_on">Nouveau format activé : tout est renvoyé sur Drive</string>
+    <string name="format2_on">Nouveau format activé : tout est renvoyé sur le serveur</string>
     <string name="format2_off">Nouveau format désactivé</string>
     <string name="links_header">Liens</string>
     <plurals name="backlinks_header">

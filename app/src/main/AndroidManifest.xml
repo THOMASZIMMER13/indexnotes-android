@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- synchronisation avec Google Drive, et savoir si le réseau est disponible -->
+    <!-- synchronisation, et savoir si le réseau est disponible -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -39,13 +39,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <!-- return from the Google picker page: indexnotes://partage?file=<id> -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="indexnotes" android:host="partage" />
             </intent-filter>
             <!-- text shared by another app, or selected text: "IndexNotes" -->
             <intent-filter android:label="@string/share_in_label">

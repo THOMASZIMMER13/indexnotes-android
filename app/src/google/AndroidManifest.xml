@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name="fr.tzimmer.indexnotes.MainActivity" android:exported="true">
+            <!-- return from the Google picker page: indexnotes://partage?file=<id> -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="indexnotes" android:host="partage" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

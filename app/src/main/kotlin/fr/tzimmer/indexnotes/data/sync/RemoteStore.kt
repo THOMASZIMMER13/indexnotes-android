@@ -69,8 +69,17 @@ interface SharingStore : RemoteStore {
   )
 }
 
+/** A file joined to a note, as read from the store. */
+class JoinedFile(
+  val properties: Map<String, String>,
+  val content: ByteArray,
+)
+
 /** Everything the sync engine asks of its store: files of bytes, the list of changes, the account. */
 interface SyncStore : SharingStore {
+  /** Folders can be shared between people there. */
+  val sharing: Boolean get() = true
+
   /** A new file of bytes (an attachment); its id. */
   suspend fun createBytes(
     folderId: String,
@@ -94,6 +103,9 @@ interface SyncStore : SharingStore {
   ): String = createBytes(folderId, name, properties, file.readBytes(), mime)
 
   suspend fun readBytes(fileId: String): ByteArray
+
+  /** An attachment received: its content, and the properties that the list may not have given. */
+  suspend fun readJoined(file: RemoteFile): JoinedFile = JoinedFile(file.properties, readBytes(file.id))
 
   /** Where the list of changes starts now. */
   suspend fun startPageToken(): String

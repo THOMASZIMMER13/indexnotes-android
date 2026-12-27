@@ -1,8 +1,8 @@
 name: Instrumented tests
 
 # Sur un émulateur Android hébergé par GitHub, à chaque push : migrations de la base, écrans avec
-# les vérifications d'accessibilité de Google, puis la version publiée (passée par R8) installée
-# et ouverte, pour s'assurer qu'elle démarre sans planter. Dans son propre workflow, pour ne
+# les vérifications d'accessibilité de Google, puis les deux versions publiées (passées par R8)
+# installées et ouvertes, pour s'assurer qu'elles démarrent sans planter. Dans son propre workflow, pour ne
 # jamais retarder l'APK.
 
 on:
@@ -53,13 +53,13 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       # La version publiée, signée ici avec la clé de débogage : seul compte son démarrage.
-      - name: Build release APK
+      - name: Build release APKs
         run: ./gradlew assembleRelease
 
       # Compiled before the emulator starts: both at once exhaust the runner's memory.
       - name: Build debug and test APKs
         run: |
-          ./gradlew assembleDebug assembleDebugAndroidTest
+          ./gradlew assembleGoogleDebug assembleGoogleDebugAndroidTest
           ./gradlew --stop
 
       - name: Run instrumented tests and the release smoke test
@@ -77,14 +77,9 @@ jobs:
           disable-animations: true
           script: |
             adb shell settings put global hide_error_dialogs 1
-            ./gradlew :app:connectedDebugAndroidTest
-            adb install -r app/build/outputs/apk/release/*.apk
-            adb logcat -c
-            adb shell am start -W -n fr.tzimmer.indexnotes/.MainActivity
-            sleep 8
-            if adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime: Process: fr.tzimmer.indexnotes"; then echo "The release build crashed at start"; adb logcat -d | grep -A 30 "FATAL EXCEPTION"; exit 1; fi
-            adb shell pidof fr.tzimmer.indexnotes || (echo "The release build is not running"; exit 1)
-            echo "Release build started fine"
+            ./gradlew :app:connectedGoogleDebugAndroidTest
+            tools/ci/smoke-test.sh app/build/outputs/apk/google/release fr.tzimmer.indexnotes
+            tools/ci/smoke-test.sh app/build/outputs/apk/libre/release fr.tzimmer.indexnotes.libre
 
       - name: Upload test results
         if: always()

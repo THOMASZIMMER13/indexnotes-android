@@ -2,7 +2,7 @@
 
 [![Build IndexNotes](https://github.com/THOMASZIMMER13/indexnotes-android/actions/workflows/build.yml/badge.svg)](https://github.com/THOMASZIMMER13/indexnotes-android/actions/workflows/build.yml)
 
-IndexNotes est une application Android de prise de notes organisées en **dossiers et sous-dossiers**, sur le modèle de l'app Notes d'iOS, pensée pour être utilisée **entièrement au lecteur d'écran** (TalkBack et autres), et synchronisée avec Google Drive.
+IndexNotes est une application Android de prise de notes organisées en **dossiers et sous-dossiers**, sur le modèle de l'app Notes d'iOS, pensée pour être utilisée **entièrement au lecteur d'écran** (TalkBack et autres), et synchronisée avec Google Drive ou un serveur WebDAV.
 
 > Projet en cours de développement.
 
@@ -17,6 +17,7 @@ IndexNotes est une application Android de prise de notes organisées en **dossie
 - **Hors ligne** : tout est enregistré sur le téléphone.
 - **Synchronisation Google Drive** : connexion avec le compte Google (accès limité aux seuls fichiers d'IndexNotes), un dossier « IndexNotes » dans votre Drive avec un fichier JSON par note et par dossier. Synchronisation à l'ouverture, quelques secondes après chaque modification, au retour du réseau et à la demande ; deux modifications d'une même note sont fusionnées quand elles touchent des lignes différentes, sinon les deux versions sont gardées. Un fichier absent de Drive est renvoyé, jamais effacé du téléphone : seule une suppression faite par l'utilisateur supprime. États affichés et lus par TalkBack : non connecté, en cours, synchronisé, hors ligne, erreur.
 
+- **Synchronisation WebDAV**, au choix à la place de Google Drive : NAS Synology, Nextcloud, pCloud ou tout serveur WebDAV en https. Mêmes règles ; le mot de passe reste chiffré sur le téléphone. Le partage de dossiers entre personnes demande Google Drive.
 - **Supprimées récemment** : dossiers et notes supprimés gardés 30 jours, avec restauration ou suppression définitive (aussi sur Drive).
 - **Listes à cocher** dans une note (format Markdown `- [ ]`), cochées d'un double-tap avec TalkBack.
 - **Dictée vocale** en français, ajoutée à la fin de la note.
@@ -43,27 +44,34 @@ IndexNotes est une application Android de prise de notes organisées en **dossie
 ## Architecture
 
 - **Kotlin**, **Jetpack Compose** (Material 3), **MVVM** avec `StateFlow`, **Hilt**.
-- **Room** : la base locale est la source de vérité ; Google Drive n'en sera qu'une copie synchronisée.
+- **Room** : la base locale est la source de vérité ; Google Drive ou le serveur WebDAV n'en est qu'une copie synchronisée.
 - `domain/` : les règles métier en Kotlin pur (recherche, tri, arborescence), testées sans téléphone.
 - `data/` : la base Room et le dépôt de données.
 - `ui/` : un écran par dossier (principal, liste des notes, éditeur) avec son ViewModel.
 
+## Deux versions
+
+- **google** (`IndexNotes.apk`) : Google Drive ou WebDAV, lecture du texte des photos.
+- **libre** (`IndexNotes-libre.apk`, identifiant `fr.tzimmer.indexnotes.libre`) : sans aucune bibliothèque de Google Play, donc WebDAV seulement et sans lecture des photos. Elle s'installe à côté de l'autre ; les notes passent de l'une à l'autre par une sauvegarde ZIP ou le même serveur WebDAV.
+
+Ce qui dépend de Google est dans `app/src/google`, son remplaçant dans `app/src/libre`. La CI refuse une version libre qui contiendrait les services Google.
+
 ## Construire
 
 ```
-./gradlew assembleDebug    # version de développement
-./gradlew assembleRelease  # version signée (clés dans les secrets de la CI)
-./gradlew testDebugUnitTest
+./gradlew assembleGoogleDebug  # version de développement (ou assembleLibreDebug)
+./gradlew assembleRelease      # les deux versions signées (clés dans les secrets de la CI)
+./gradlew testGoogleDebugUnitTest
 ```
 
 La transcription sur le téléphone (whisper.cpp, en C++) n'est compilée que sur la CI, ou avec `-Pwhisper` ; elle demande alors le NDK et CMake :
 
 ```
-./gradlew assembleDebug -Pwhisper
+./gradlew assembleGoogleDebug -Pwhisper
 tools/whisper-check/run.sh   # une vraie transcription sur l'ordinateur, avec le pont natif de l'app
 ```
 
-Les tests de synchronisation (`app/src/androidTest/…/sync`) font vivre plusieurs téléphones simulés autour d'un faux Google Drive : coupures réseau à chaque requête, suppressions croisées, milliers d'actions au hasard. Ils tournent sur l'émulateur de la CI.
+Les tests de synchronisation (`app/src/androidTest/…/sync`) font vivre plusieurs téléphones simulés autour d'un faux Google Drive et d'un faux serveur WebDAV : coupures réseau à chaque requête, suppressions croisées, milliers d'actions au hasard. Ils tournent sur l'émulateur de la CI.
 
 Chaque push lance la vérification du format Kotlin, les tests unitaires et Android Lint, puis construit l'APK.
 

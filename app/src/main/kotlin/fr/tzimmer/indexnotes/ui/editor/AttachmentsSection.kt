@@ -158,6 +158,8 @@ class AttachmentsViewModel
       viewModelScope.launch { onDone(runCatching { recorder.stop() }.getOrNull()) }
     }
 
+    val canReadPhotos: Boolean get() = imageText.available
+
     /** The text of a photo, read on the phone. */
     fun readText(
       attachment: AttachmentEntity,
@@ -320,7 +322,7 @@ fun AttachmentsSection(
           },
           modifier = Modifier.heightIn(min = 48.dp).named(stringResource(R.string.attachment_open), attachment.name),
         ) { Text(stringResource(R.string.attachment_open)) }
-        if (attachment.mime.startsWith("image/")) {
+        if (attachment.mime.startsWith("image/") && viewModel.canReadPhotos) {
           TextButton(
             enabled = working.not(),
             onClick = {

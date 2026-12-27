@@ -1,6 +1,5 @@
-package fr.tzimmer.indexnotes.data.sync
+package fr.tzimmer.indexnotes.google
 
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import com.google.android.gms.auth.GoogleAuthUtil
@@ -9,29 +8,14 @@ import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
 import dagger.hilt.android.qualifiers.ApplicationContext
+import fr.tzimmer.indexnotes.data.sync.AuthOutcome
+import fr.tzimmer.indexnotes.data.sync.GoogleAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
-
-/** Ce que donne une demande d'accès à Google Drive. */
-sealed interface AuthOutcome {
-  /** Un jeton d'accès valide (Google le renouvelle lui-même à chaque demande). */
-  data class Token(
-    val value: String,
-  ) : AuthOutcome
-
-  /** L'utilisateur doit choisir son compte et autoriser l'accès : l'écran à lui montrer. */
-  data class NeedsConsent(
-    val intent: PendingIntent,
-  ) : AuthOutcome
-
-  data class Failed(
-    val message: String,
-  ) : AuthOutcome
-}
 
 /**
  * L'accès à Google Drive par l'API d'autorisation de Google (AuthorizationClient), limité à
@@ -42,12 +26,14 @@ class DriveAuth
   @Inject
   constructor(
     @ApplicationContext private val context: Context,
-  ) {
+  ) : GoogleAccess {
+    override val available = true
+
     private val client = Identity.getAuthorizationClient(context)
     private val request = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(DRIVE_FILE_SCOPE))).build()
 
     /** Un jeton si l'accès est déjà accordé, sinon l'écran de consentement à afficher. */
-    suspend fun authorize(): AuthOutcome =
+    override suspend fun authorize(): AuthOutcome =
       suspendCancellableCoroutine { continuation ->
         client
           .authorize(request)
@@ -66,12 +52,12 @@ class DriveAuth
      * plutôt que la même copie gardée en cache par les services Google.
      */
     @Suppress("DEPRECATION")
-    suspend fun clearToken(token: String) {
+    override suspend fun clearToken(token: String) {
       withContext(Dispatchers.IO) { runCatching { GoogleAuthUtil.clearToken(context, token) } }
     }
 
     /** Le résultat de l'écran de consentement. */
-    fun fromConsent(data: Intent?): AuthOutcome =
+    override fun fromConsent(data: Intent?): AuthOutcome =
       try {
         client.getAuthorizationResultFromIntent(data).accessToken?.let { AuthOutcome.Token(it) }
           ?: AuthOutcome.Failed("No access token")

@@ -16,7 +16,8 @@ import java.security.MessageDigest
  */
 class FakeDrive(
   private val account: String = "thomas@example.com",
-) : SyncStore {
+) : SyncStore,
+  Cloud {
   class Stored(
     val id: String,
     val name: String,
@@ -30,11 +31,15 @@ class FakeDrive(
   private var next = 0
 
   /** The number of the request (from 1) during which the network is lost; 0: never. */
-  var failAt = 0
+  override var failAt = 0
 
   /** The lost request was carried out by Drive all the same: only its answer is missing. */
-  var failAfterwards = false
-  var requests = 0
+  override var failAfterwards = false
+  override var requests = 0
+
+  override fun store(): SyncStore = this
+
+  override fun fileNames() = files.keys.toList()
 
   /** A file with this name is refused, as Drive does for a wrong request. */
   var refused: String? = null
@@ -55,10 +60,10 @@ class FakeDrive(
 
   fun kinds() = files.values.groupingBy { it.properties[DriveApi.PROP_KIND] }.eachCount()
 
-  fun texts() = files.values.map { String(it.content) }
+  override fun texts() = files.values.map { String(it.content) }
 
   /** The user erases the whole IndexNotes folder on drive.google.com. */
-  fun wipe() {
+  override fun wipe() {
     changes += files.keys
     files.clear()
   }

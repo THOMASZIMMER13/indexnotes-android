@@ -1,0 +1,27 @@
+IndexNotes keeps your notes in folders and subfolders. It is designed to be used entirely with a screen reader such as TalkBack.
+
+<b>Write and find</b>
+* Folders, subfolders, tags, pinned notes
+* Instant search that ignores accents
+* Checklists, links between notes, reminders
+* Version history, and a bin kept for 30 days
+
+<b>Accessible</b>
+* Every item is read with a clear label, and its actions are in the TalkBack menu
+* Headings to move around quickly, announcements of what just happened
+* Large touch targets, strong contrast, light and dark themes
+
+<b>Your data stays yours</b>
+* Everything is stored on the phone and the app works offline
+* Optional sync with your own WebDAV server: Synology NAS, Nextcloud and others
+* Two edits of the same note are merged, or both kept
+* Fingerprint lock; locked notes are encrypted before they are sent
+* Full ZIP backup, encrypted with a password
+* No ads, no tracking
+
+<b>Voice</b>
+* Voice notes, even with the screen off
+* Transcription on the phone with Whisper (model to download; 64-bit ARM processor)
+* Optionally, transcription with your own Gemini key: the recording is then sent to Google
+
+This version contains no Google services library. The interface is in French only.

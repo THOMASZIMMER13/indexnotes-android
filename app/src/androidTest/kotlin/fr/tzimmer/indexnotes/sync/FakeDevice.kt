@@ -24,6 +24,7 @@ import fr.tzimmer.indexnotes.data.sync.SyncPreferences
 import fr.tzimmer.indexnotes.data.sync.SyncStore
 import fr.tzimmer.indexnotes.data.sync.SyncSummary
 import fr.tzimmer.indexnotes.ui.common.Announcer
+import kotlinx.coroutines.flow.first
 import java.io.File
 import java.util.Base64
 
@@ -173,6 +174,13 @@ class FakeDevice(
       .getForNote(noteId)
       .filter { it.deletedAt == null }
       .associate { it.name to attachments.file(it.id).readText() }
+
+  suspend fun versionsOf(noteId: String): List<String> =
+    db
+      .noteVersionDao()
+      .observe(noteId)
+      .first()
+      .map { it.body }
 
   fun journal() =
     log.entries.value

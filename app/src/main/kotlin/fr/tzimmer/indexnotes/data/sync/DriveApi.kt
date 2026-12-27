@@ -30,7 +30,8 @@ data class UploadProgress(
 class DriveException(
   val code: Int,
   message: String,
-) : IOException("Google Drive $code: $message")
+  service: String = "Google Drive",
+) : IOException("$service $code: $message")
 
 /**
  * L'API Google Drive v3, en REST, avec l'autorisation `drive.file` : l'app ne voit que les

@@ -75,6 +75,28 @@ android {
     }
   }
 
+  // google: Google Drive and the photo reader, through the Play services. libre: without any of
+  // it, the sync goes through WebDAV (for IzzyOnDroid and F-Droid).
+  flavorDimensions += "services"
+  productFlavors {
+    create("google") {
+      dimension = "services"
+      isDefault = true
+    }
+    create("libre") {
+      dimension = "services"
+      applicationIdSuffix = ".libre"
+      versionNameSuffix = "-libre"
+    }
+  }
+
+  // the list of libraries that AGP adds to the APK is encrypted for Google Play: unreadable to
+  // anyone else, and refused by F-Droid
+  dependenciesInfo {
+    includeInApk = false
+    includeInBundle = false
+  }
+
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_25
     targetCompatibility = JavaVersion.VERSION_25
@@ -128,15 +150,15 @@ dependencies {
   // SQLite compilé dans l'app : FTS5 et trigrammes pour la recherche, partout la même version
   implementation(libs.androidx.sqlite.bundled)
 
-  // synchronisation Google Drive : autorisation (drive.file), API REST, JSON
-  implementation(libs.play.services.auth)
+  // synchronisation : l'autorisation de Google Drive (drive.file) ; HTTP et JSON pour Drive et WebDAV
+  "googleImplementation"(libs.play.services.auth)
   implementation(libs.okhttp)
   implementation(libs.moshi)
 
   // verrouillage d'une note : empreinte, visage ou code du téléphone
   implementation(libs.androidx.biometric)
   implementation(libs.bouncycastle.prov)
-  implementation(libs.mlkit.text.recognition)
+  "googleImplementation"(libs.mlkit.text.recognition)
 
   // le widget d'écran d'accueil : « Nouvelle note » et les notes épinglées
   implementation(libs.androidx.glance.appwidget)

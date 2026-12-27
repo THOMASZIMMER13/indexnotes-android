@@ -44,31 +44,40 @@ jobs:
         run: ./gradlew lintKotlin
 
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest
+        run: ./gradlew testGoogleDebugUnitTest
 
       - name: Upload unit test report
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: unit-test-report
-          path: app/build/reports/tests/testDebugUnitTest/
+          path: app/build/reports/tests/testGoogleDebugUnitTest/
           if-no-files-found: ignore
 
       - name: Run Android Lint
-        run: ./gradlew lintDebug
+        run: ./gradlew lintGoogleDebug lintLibreDebug
 
       - name: Upload lint report
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: lint-report
-          path: app/build/reports/lint-results-debug.html
+          path: app/build/reports/lint-results-*.html
           if-no-files-found: ignore
 
-      # The release APK, signed with the fixed key from the repository secrets
+      # The libre version is for the stores that refuse Google's closed libraries.
+      - name: Check the libre version is free of Google services
+        run: |
+          ./gradlew :app:dependencies --configuration libreReleaseRuntimeClasspath > "$RUNNER_TEMP/libre.txt"
+          grep -q "com.squareup.okhttp3" "$RUNNER_TEMP/libre.txt"
+          if grep -E "com\.google\.(android\.gms|mlkit|firebase|android\.play)" "$RUNNER_TEMP/libre.txt"; then
+            echo "The libre version depends on Google services"; exit 1
+          fi
+
+      # The release APKs (google and libre), signed with the fixed key from the repository secrets
       # (RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD):
       # every version then installs over the previous one. Without them, the debug key signs it.
-      - name: Build release APK
+      - name: Build release APKs
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -83,16 +92,17 @@ jobs:
               "-PRELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS" \
               "-PRELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD"
           else
-            echo "No signing secrets: the release APK is signed with the debug key."
+            echo "No signing secrets: the release APKs are signed with the debug key."
             ./gradlew assembleRelease
           fi
-          cp app/build/outputs/apk/release/*.apk "$RUNNER_TEMP/IndexNotes.apk"
+          cp app/build/outputs/apk/google/release/*.apk "$RUNNER_TEMP/IndexNotes.apk"
+          cp app/build/outputs/apk/libre/release/*.apk "$RUNNER_TEMP/IndexNotes-libre.apk"
 
-      - name: Upload release APK
+      - name: Upload release APKs
         uses: actions/upload-artifact@v7
         with:
           name: IndexNotes-${{ github.sha }}
-          path: ${{ runner.temp }}/IndexNotes.apk
+          path: ${{ runner.temp }}/IndexNotes*.apk
 
       # The tested APK becomes the "indexnotes-latest" release (for the in-app update), only from
       # main and only for the branch's latest commit, so an older build finishing last never
@@ -108,8 +118,8 @@ jobs:
             exit 0
           fi
           gh release delete indexnotes-latest --yes --cleanup-tag || true
-          gh release create indexnotes-latest "$RUNNER_TEMP/IndexNotes.apk" \
+          gh release create indexnotes-latest "$RUNNER_TEMP/IndexNotes.apk" "$RUNNER_TEMP/IndexNotes-libre.apk" \
             --target "$GITHUB_SHA" \
             --title "IndexNotes" \
-            --notes "IndexNotes, commit ${GITHUB_SHA}" \
+            --notes "IndexNotes.apk : Google Drive ou WebDAV. IndexNotes-libre.apk : sans les services Google, WebDAV seulement. Commit ${GITHUB_SHA}" \
             --prerelease

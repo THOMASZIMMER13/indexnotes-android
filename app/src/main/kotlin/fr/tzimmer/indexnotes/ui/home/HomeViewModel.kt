@@ -14,6 +14,7 @@ import fr.tzimmer.indexnotes.data.sync.DrivePermission
 import fr.tzimmer.indexnotes.data.sync.DriveSyncManager
 import fr.tzimmer.indexnotes.data.sync.Share
 import fr.tzimmer.indexnotes.data.sync.SyncPreferences
+import fr.tzimmer.indexnotes.data.sync.SyncProvider
 import fr.tzimmer.indexnotes.domain.FolderNode
 import fr.tzimmer.indexnotes.domain.Note
 import fr.tzimmer.indexnotes.domain.SearchFilters
@@ -223,6 +224,12 @@ class HomeViewModel
 
     /** The shared folders, shown in their own section. */
     val shares: StateFlow<List<Share>> = syncPreferences.sharesFlow
+
+    /** Sharing between people exists on Google Drive only. */
+    val canShare: StateFlow<Boolean> =
+      sync.provider
+        .map { sync.googleAvailable && it == SyncProvider.GOOGLE_DRIVE }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, sync.googleAvailable && sync.provider.value == SyncProvider.GOOGLE_DRIVE)
 
     fun shareFolder(
       folderId: String,

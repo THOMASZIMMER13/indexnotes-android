@@ -1,0 +1,27 @@
+IndexNotes range vos notes dans des dossiers et sous-dossiers. L'application est conçue pour être utilisée entièrement avec un lecteur d'écran comme TalkBack.
+
+<b>Écrire et retrouver</b>
+* Dossiers, sous-dossiers, étiquettes, notes épinglées
+* Recherche instantanée, sans tenir compte des accents
+* Listes à cocher, liens entre notes, rappels
+* Historique des versions, et corbeille gardée 30 jours
+
+<b>Accessible</b>
+* Chaque élément est lu avec un libellé clair, et ses actions sont dans le menu de TalkBack
+* Titres pour naviguer vite, annonces de ce qui vient de se passer
+* Grandes cibles tactiles, contrastes forts, thèmes clair et sombre
+
+<b>Vos données chez vous</b>
+* Tout est enregistré sur le téléphone, l'application marche hors ligne
+* Synchronisation facultative avec votre serveur WebDAV : NAS Synology, Nextcloud et autres
+* Deux modifications d'une même note sont fusionnées, ou gardées toutes les deux
+* Verrouillage par empreinte ; les notes verrouillées sont chiffrées avant leur envoi
+* Sauvegarde complète en ZIP, chiffrée par mot de passe
+* Ni publicité, ni pistage
+
+<b>Voix</b>
+* Notes vocales, écran éteint compris
+* Transcription sur le téléphone avec Whisper (modèle à télécharger ; processeur ARM 64 bits)
+* En option, transcription avec votre propre clé Gemini : l'enregistrement est alors envoyé à Google
+
+Cette version ne contient aucune bibliothèque des services Google. L'interface est en français.

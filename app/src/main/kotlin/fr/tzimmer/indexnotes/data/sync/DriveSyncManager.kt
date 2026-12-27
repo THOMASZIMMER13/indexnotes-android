@@ -29,9 +29,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import javax.net.ssl.SSLException
 
 /** Où en est la synchronisation avec Google Drive (affiché et lu par TalkBack). */
 sealed interface SyncState {
@@ -61,7 +63,7 @@ sealed interface SyncState {
 }
 
 /**
- * La synchronisation avec Google Drive. Le téléphone reste la source de vérité : on n'attend
+ * La synchronisation, avec Google Drive ou un serveur WebDAV. Le téléphone reste la source de vérité : on n'attend
  * jamais le réseau pour écrire. Elle se lance à l'ouverture de l'app, [CHANGE_DEBOUNCE_MS]
  * après une modification (anti-rebond), au retour du réseau et à la demande. Une seule à la fois.
  */
@@ -70,8 +72,10 @@ class DriveSyncManager
   @Inject
   constructor(
     @ApplicationContext private val context: Context,
-    private val auth: DriveAuth,
+    private val auth: GoogleAccess,
     private val api: DriveApi,
+    private val client: OkHttpClient,
+    private val webDav: WebDavSettings,
     private val folderDao: FolderDao,
     private val noteDao: NoteDao,
     private val attachmentDao: AttachmentDao,
@@ -119,9 +123,67 @@ class DriveSyncManager
       scope.launch { sync(manual) }
     }
 
+    /** Google Drive can be offered in this version of the app. */
+    val googleAvailable: Boolean get() = auth.available
+
+    private val _provider = MutableStateFlow(prefs.provider)
+
+    /** Where the notes are synced. */
+    val provider: StateFlow<SyncProvider> = _provider.asStateFlow()
+
+    /** "Google Drive" or "Serveur WebDAV", said before each state. */
+    fun serviceName(): String =
+      context.getString(if (prefs.provider == SyncProvider.WEBDAV) R.string.service_webdav else R.string.service_drive)
+
+    private fun setProvider(value: SyncProvider) {
+      prefs.provider = value
+      _provider.value = value
+    }
+
+    /** Signs in to a WebDAV server, tried first; [onDone] receives what went wrong, or null. */
+    fun connectWebDav(
+      address: String,
+      user: String,
+      password: String,
+      onDone: (String?) -> Unit,
+    ) {
+      scope.launch {
+        val url = WebDavSettings.cleanAddress(address)
+        val account = url?.let { WebDavAccount(it, user.trim(), password) }
+        val failure =
+          if (account == null) {
+            context.getString(R.string.webdav_bad_address)
+          } else {
+            try {
+              mutex.withLock { WebDavStore(client, account).check() }
+              null
+            } catch (error: CancellationException) {
+              throw error
+            } catch (error: DriveException) {
+              when (error.code) {
+                HTTP_UNAUTHORIZED, HTTP_FORBIDDEN -> context.getString(R.string.webdav_refused)
+                HTTP_NOT_FOUND, HTTP_NOT_ALLOWED, HTTP_CONFLICT -> context.getString(R.string.webdav_no_folder)
+                else -> context.getString(R.string.webdav_failed, error.message.orEmpty())
+              }
+            } catch (error: SSLException) {
+              context.getString(R.string.webdav_certificate)
+            } catch (error: IOException) {
+              context.getString(R.string.webdav_failed, error.message ?: error.javaClass.simpleName)
+            }
+          }
+        withContext(Dispatchers.Main) { onDone(failure) }
+        if (failure == null) {
+          webDav.account = account
+          setProvider(SyncProvider.WEBDAV)
+          enableAndSync()
+        }
+      }
+    }
+
     /** « Se connecter à Google Drive » : directement si l'accès est déjà accordé, sinon consentement. */
     fun connect() {
       scope.launch {
+        setProvider(SyncProvider.GOOGLE_DRIVE)
         when (val outcome = auth.authorize()) {
           is AuthOutcome.Token -> enableAndSync()
           is AuthOutcome.NeedsConsent -> _state.value = SyncState.NeedsConsent(outcome.intent)
@@ -151,6 +213,7 @@ class DriveSyncManager
     /** « Se déconnecter » : les notes restent sur le téléphone et sur Drive, rien n'est effacé. */
     fun disconnect() {
       prefs.enabled = false
+      webDav.account = null
       prefs.rootFolderId = null
       // these belong to the account; the rest is compared again if another one is connected
       prefs.changesToken = null
@@ -222,7 +285,7 @@ class DriveSyncManager
       when (val current = _state.value) {
         is SyncState.Offline -> return false
         is SyncState.Error -> prefs.backgroundError = current.message
-        is SyncState.NeedsConsent -> prefs.backgroundError = context.getString(R.string.sync_needs_consent)
+        is SyncState.NeedsConsent -> prefs.backgroundError = context.getString(R.string.sync_needs_consent, serviceName())
         else -> prefs.backgroundError = null
       }
       return true
@@ -237,7 +300,7 @@ class DriveSyncManager
         var result: T? = null
         var failure: String? = null
         mutex.withLock {
-          val outcome = auth.authorize()
+          val outcome = if (prefs.provider == SyncProvider.GOOGLE_DRIVE) auth.authorize() else null
           if (prefs.enabled.not() || outcome !is AuthOutcome.Token) {
             failure = context.getString(R.string.share_needs_drive)
           } else {
@@ -283,15 +346,15 @@ class DriveSyncManager
       val text =
         when (current) {
           is SyncState.Error -> {
-            context.getString(R.string.sync_error, current.message).takeIf { manual || previous !is SyncState.Error }
+            context.getString(R.string.sync_error, serviceName(), current.message).takeIf { manual || previous !is SyncState.Error }
           }
 
           is SyncState.NeedsConsent -> {
-            context.getString(R.string.sync_needs_consent).takeIf { manual || previous !is SyncState.NeedsConsent }
+            context.getString(R.string.sync_needs_consent, serviceName()).takeIf { manual || previous !is SyncState.NeedsConsent }
           }
 
           is SyncState.Offline -> {
-            context.getString(R.string.sync_offline).takeIf { manual }
+            context.getString(R.string.sync_offline, serviceName()).takeIf { manual }
           }
 
           is SyncState.Synced -> {
@@ -314,61 +377,26 @@ class DriveSyncManager
         }
         _state.value = SyncState.Syncing
 
-        val token =
-          when (val outcome = auth.authorize()) {
-            is AuthOutcome.Token -> {
-              outcome.value
-            }
-
-            is AuthOutcome.NeedsConsent -> {
-              _state.value = SyncState.NeedsConsent(outcome.intent)
-              return
-            }
-
-            is AuthOutcome.Failed -> {
-              log.log("Synchronisation : autorisation Google refusée (${outcome.message})")
-              _state.value = SyncState.Error(outcome.message, prefs.lastSyncAt)
-              return
-            }
-          }
-
         try {
           val summary =
-            try {
-              engine.run(driveStore(token), full)
-            } catch (error: DriveException) {
-              // jeton refusé (expiré, ou accès retiré puis rendu) : un jeton neuf, une seule fois
-              if (error.code != HTTP_UNAUTHORIZED) throw error
-              auth.clearToken(token)
-              when (val outcome = auth.authorize()) {
-                is AuthOutcome.Token -> {
-                  engine.run(driveStore(outcome.value), full)
-                }
-
-                is AuthOutcome.NeedsConsent -> {
-                  _state.value = SyncState.NeedsConsent(outcome.intent)
-                  return
-                }
-
-                is AuthOutcome.Failed -> {
-                  throw error
-                }
-              }
+            when (prefs.provider) {
+              SyncProvider.GOOGLE_DRIVE -> runOnDrive(full) ?: return
+              SyncProvider.WEBDAV -> runOnWebDav(full) ?: return
             }
           val now = System.currentTimeMillis()
           prefs.lastSyncAt = now
           _state.value = SyncState.Synced(now)
           log.log(
             "Synchronisation terminée : ${summary.uploaded} envoyés, ${summary.downloaded} reçus, " +
-              "${summary.deleted} effacés de Drive, ${summary.conflicts} conflits",
+              "${summary.deleted} effacés du serveur, ${summary.conflicts} conflits",
           )
         } catch (error: CancellationException) {
           throw error
         } catch (error: DriveException) {
-          // le dossier « IndexNotes » a été supprimé de Drive : il sera recréé la prochaine fois
+          // le dossier « IndexNotes » a été supprimé : il sera recréé la prochaine fois
           if (error.code == HTTP_NOT_FOUND) prefs.rootFolderId = null
-          log.log("Synchronisation : erreur Google Drive ${error.code} (${error.message})")
-          _state.value = SyncState.Error(error.message ?: "Google Drive", prefs.lastSyncAt)
+          log.log("Synchronisation : erreur ${error.message}")
+          _state.value = SyncState.Error(error.message ?: serviceName(), prefs.lastSyncAt)
         } catch (error: IOException) {
           log.log("Synchronisation interrompue : réseau (${error.javaClass.simpleName})")
           _state.value = SyncState.Offline(prefs.lastSyncAt)
@@ -378,6 +406,54 @@ class DriveSyncManager
           _state.value = SyncState.Error(error.message ?: error.javaClass.simpleName, prefs.lastSyncAt)
         }
       }
+    }
+
+    /** One sync with Google Drive; null when it could not start (the state then says why). */
+    private suspend fun runOnDrive(full: Boolean): SyncSummary? {
+      val token = tokenOrState() ?: return null
+      return try {
+        engine.run(driveStore(token), full)
+      } catch (error: DriveException) {
+        // jeton refusé (expiré, ou accès retiré puis rendu) : un jeton neuf, une seule fois
+        if (error.code != HTTP_UNAUTHORIZED) throw error
+        auth.clearToken(token)
+        engine.run(driveStore(tokenOrState() ?: return null), full)
+      }
+    }
+
+    private suspend fun tokenOrState(): String? =
+      when (val outcome = auth.authorize()) {
+        is AuthOutcome.Token -> {
+          outcome.value
+        }
+
+        is AuthOutcome.NeedsConsent -> {
+          _state.value = SyncState.NeedsConsent(outcome.intent)
+          null
+        }
+
+        is AuthOutcome.Failed -> {
+          log.log("Synchronisation : autorisation Google refusée (${outcome.message})")
+          _state.value = SyncState.Error(outcome.message, prefs.lastSyncAt)
+          null
+        }
+      }
+
+    /** One sync with the WebDAV server, started over when another device wrote at the same moment. */
+    private suspend fun runOnWebDav(full: Boolean): SyncSummary? {
+      val account = webDav.account
+      if (account == null) {
+        _state.value = SyncState.Error(context.getString(R.string.webdav_sign_in_again), prefs.lastSyncAt)
+        return null
+      }
+      repeat(BUSY_ATTEMPTS) {
+        try {
+          return engine.run(WebDavStore(client, account), full)
+        } catch (error: StoreChanged) {
+          log.log("Synchronisation : un autre appareil écrit en même temps, nouvel essai")
+        }
+      }
+      return engine.run(WebDavStore(client, account), full)
     }
 
     /**
@@ -418,5 +494,9 @@ class DriveSyncManager
       const val CHANGE_DEBOUNCE_MS = 5_000L
       const val HTTP_NOT_FOUND = 404
       const val HTTP_UNAUTHORIZED = 401
+      const val HTTP_FORBIDDEN = 403
+      const val HTTP_NOT_ALLOWED = 405
+      const val HTTP_CONFLICT = 409
+      const val BUSY_ATTEMPTS = 2
     }
   }

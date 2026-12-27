@@ -158,6 +158,7 @@ fun HomeScreen(
   val untitled = stringResource(R.string.untitled_note)
   var menu by remember { mutableStateOf(false) }
   val shares by viewModel.shares.collectAsStateWithLifecycle()
+  val canShare by viewModel.canShare.collectAsStateWithLifecycle()
   val filters by viewModel.filters.collectAsStateWithLifecycle()
   val tags by viewModel.tags.collectAsStateWithLifecycle()
   var filtering by remember { mutableStateOf(false) }
@@ -419,7 +420,7 @@ fun HomeScreen(
           onNewSubfolder = { dialog = HomeDialog.NewFolder(parent = node) },
           onMove = { dialog = HomeDialog.Move(node) },
           onDelete = { dialog = HomeDialog.Delete(node) },
-          onShare = { dialog = HomeDialog.ShareFolder(node) },
+          onShare = if (canShare) ({ dialog = HomeDialog.ShareFolder(node) }) else null,
         )
       }
 
@@ -438,7 +439,9 @@ fun HomeScreen(
         )
       }
 
-      item(key = "section_shared") { SectionHeader(stringResource(R.string.section_shared)) }
+      item(key = "section_shared") {
+        SectionHeader(stringResource(if (canShare || shares.isNotEmpty()) R.string.section_shared else R.string.section_sync))
+      }
       items(shares, key = { "share_" + it.fileId }) { share ->
         val name = tree.firstOrNull { it.folder.id == share.folderId }?.folder?.name ?: return@items
         SharedRow(
@@ -450,13 +453,14 @@ fun HomeScreen(
           onManage = if (share.owner) ({ dialog = HomeDialog.ManageAccess(share, name) }) else null,
         )
       }
-      item(key = "open_shared") {
-        TextButton(
-          onClick = { dialog = HomeDialog.OpenShared },
-          modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
-        ) { Text(stringResource(R.string.share_open)) }
+      if (canShare) {
+        item(key = "open_shared") {
+          TextButton(
+            onClick = { dialog = HomeDialog.OpenShared },
+            modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
+          ) { Text(stringResource(R.string.share_open)) }
+        }
       }
-      // v1 : tous les dossiers sont synchronisés avec Google Drive ; le partage entre personnes viendra ensuite
       item(key = "drive_sync") { DriveSyncCard(onOpenLog = onOpenLog) }
     }
   }
@@ -742,7 +746,8 @@ private fun FolderRow(
   onNewSubfolder: () -> Unit,
   onMove: () -> Unit,
   onDelete: () -> Unit,
-  onShare: () -> Unit,
+  // null: sharing between people goes through Google Drive only
+  onShare: (() -> Unit)?,
 ) {
   val count = pluralStringResource(R.plurals.note_count, node.noteCount, node.noteCount)
   val description =
@@ -751,7 +756,7 @@ private fun FolderRow(
       else -> stringResource(R.string.subfolder_a11y, node.folder.name, node.depth + 1, count)
     }
   val actions =
-    listOf(
+    listOfNotNull(
       CustomAccessibilityAction(stringResource(R.string.action_rename)) {
         onRename()
         true
@@ -768,9 +773,11 @@ private fun FolderRow(
         onDelete()
         true
       },
-      CustomAccessibilityAction(stringResource(R.string.action_share_folder)) {
-        onShare()
-        true
+      onShare?.let { share ->
+        CustomAccessibilityAction(stringResource(R.string.action_share_folder)) {
+          share()
+          true
+        }
       },
     )
 
@@ -805,11 +812,13 @@ private fun FolderRow(
         Text(count, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
       if (editMode) {
-        IconButton(onClick = onShare) {
-          Icon(
-            Icons.Filled.Share,
-            contentDescription = stringResource(R.string.action_share_folder) + " " + node.folder.name,
-          )
+        if (onShare != null) {
+          IconButton(onClick = onShare) {
+            Icon(
+              Icons.Filled.Share,
+              contentDescription = stringResource(R.string.action_share_folder) + " " + node.folder.name,
+            )
+          }
         }
         IconButton(onClick = onRename) {
           Icon(
