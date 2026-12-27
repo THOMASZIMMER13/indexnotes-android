@@ -1,5 +1,6 @@
 package fr.tzimmer.indexnotes.data.repository
 
+import fr.tzimmer.indexnotes.data.attachments.AttachmentStore
 import fr.tzimmer.indexnotes.data.local.FolderDao
 import fr.tzimmer.indexnotes.data.local.FolderEntity
 import fr.tzimmer.indexnotes.data.local.NoteDao
@@ -13,6 +14,7 @@ import fr.tzimmer.indexnotes.data.sync.SyncPreferences
 import fr.tzimmer.indexnotes.domain.Folder
 import fr.tzimmer.indexnotes.domain.ImportedNote
 import fr.tzimmer.indexnotes.domain.Note
+import fr.tzimmer.indexnotes.domain.PendingPurge
 import fr.tzimmer.indexnotes.domain.checklistItems
 import fr.tzimmer.indexnotes.domain.conflictTitle
 import fr.tzimmer.indexnotes.domain.folderWithDescendants
@@ -32,6 +34,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.random.Random
 
 /**
  * Les dossiers et les notes : tout passe par la base locale (hors ligne d'abord). Chaque
@@ -46,9 +49,16 @@ class NotesRepository
     private val syncPreferences: SyncPreferences,
     private val versionDao: NoteVersionDao,
     private val searchDao: SearchDao,
+    private val attachments: AttachmentStore,
   ) {
     // une horloge que les tests peuvent fixer
     internal var clock: () -> Long = System::currentTimeMillis
+
+    /** A date after the change it replaces, even with a late clock; random, so as not to be another phone's. */
+    private fun laterThan(
+      previous: Long,
+      now: Long = clock(),
+    ) = maxOf(now, previous + Random.nextLong(1, MAX_STEP))
 
     val folders: Flow<List<Folder>> = folderDao.observeActive().map { list -> list.map { it.toFolder() } }
 
@@ -73,7 +83,7 @@ class NotesRepository
       name: String,
     ) {
       val folder = folderDao.get(id) ?: return
-      folderDao.upsert(folder.copy(name = name.trim(), updatedAt = clock(), dirty = true))
+      folderDao.upsert(folder.copy(name = name.trim(), updatedAt = laterThan(folder.updatedAt), dirty = true))
     }
 
     /** Place un dossier dans [parentId] (null : à la racine) ; jamais dans lui-même ni un de ses sous-dossiers. */
@@ -86,7 +96,7 @@ class NotesRepository
         val all = folders.first()
         if (parentId in folderWithDescendants(id, all)) return
       }
-      folderDao.upsert(folder.copy(parentId = parentId, updatedAt = clock(), dirty = true))
+      folderDao.upsert(folder.copy(parentId = parentId, updatedAt = laterThan(folder.updatedAt), dirty = true))
     }
 
     /** Met le dossier, ses sous-dossiers et leurs notes dans « Supprimés récemment ». */
@@ -117,12 +127,18 @@ class NotesRepository
       body: String,
       base: NoteContent? = null,
     ) {
-      val note = noteDao.get(id) ?: return
+      val note = noteDao.get(id)
+      if (note == null) {
+        // deleted for good on another device while it was being written here: the text comes first
+        if (base != null && base != NoteContent(title, body) && (title.isNotBlank() || body.isNotBlank())) {
+          val now = clock()
+          noteDao.upsert(NoteEntity(id = id, folderId = null, title = title, body = body, createdAt = now, updatedAt = now))
+        }
+        return
+      }
       if (note.title == title && note.body == body) return
       if (base != null && (note.title != base.title || note.body != base.body)) keepConflictCopy(note)
-      // toujours plus récente que la version remplacée, même si l'horloge du téléphone recule
-      val now = maxOf(clock(), note.updatedAt + 1)
-      noteDao.upsert(note.copy(title = title, body = body, updatedAt = now, dirty = true))
+      noteDao.setContent(id, title, body, clock())
     }
 
     /** Garde [note] telle quelle dans une nouvelle note « (conflit) », dans le même dossier. */
@@ -147,20 +163,19 @@ class NotesRepository
     suspend fun moveNote(
       id: String,
       folderId: String?,
-    ) {
-      val note = noteDao.get(id) ?: return
-      noteDao.upsert(note.copy(folderId = folderId, updatedAt = clock(), dirty = true))
-    }
+    ) = noteDao.setFolder(id, folderId, clock())
 
     suspend fun setPinned(
       id: String,
       pinned: Boolean,
-    ) {
-      val note = noteDao.get(id) ?: return
-      noteDao.upsert(note.copy(pinned = pinned, updatedAt = clock(), dirty = true))
-    }
+    ) = noteDao.setPinned(id, pinned, clock())
 
     suspend fun deleteNote(id: String) = noteDao.moveToTrash(id, clock())
+
+    /** Deletes the note even if the screen that asked closes at the same moment. */
+    fun deleteOnLeave(id: String) {
+      persistScope.launch { deleteNote(id) }
+    }
 
     /** Every locked note is sent again to Drive, now encrypted. */
     suspend fun markLockedForUpload() = noteDao.markLockedDirty()
@@ -228,10 +243,7 @@ class NotesRepository
     suspend fun setLocked(
       id: String,
       locked: Boolean,
-    ) {
-      val note = noteDao.get(id) ?: return
-      noteDao.upsert(note.copy(locked = locked, updatedAt = clock(), dirty = true))
-    }
+    ) = noteDao.setLocked(id, locked, clock())
 
     /**
      * Une note restée vide (ni titre ni texte) quand on quitte l'éditeur n'est pas gardée ; si elle
@@ -252,7 +264,7 @@ class NotesRepository
       val note = noteDao.get(id) ?: return
       val folderAlive = note.folderId?.let { folderDao.get(it)?.deletedAt == null } ?: false
       noteDao.upsert(
-        note.copy(deletedAt = null, folderId = note.folderId.takeIf { folderAlive }, updatedAt = clock(), dirty = true),
+        note.copy(deletedAt = null, folderId = note.folderId.takeIf { folderAlive }, updatedAt = laterThan(note.updatedAt), dirty = true),
       )
     }
 
@@ -270,18 +282,37 @@ class NotesRepository
 
       all.filter { it.id in subtree && it.deletedAt == deletedAt }.forEach { entity ->
         val parentId = if (entity.id == id) entity.parentId.takeIf { parentAlive } else entity.parentId
-        folderDao.upsert(entity.copy(deletedAt = null, parentId = parentId, updatedAt = now, dirty = true))
+        folderDao.upsert(entity.copy(deletedAt = null, parentId = parentId, updatedAt = laterThan(entity.updatedAt, now), dirty = true))
       }
       noteDao.getAll().filter { it.folderId in subtree && it.deletedAt == deletedAt }.forEach { note ->
-        noteDao.upsert(note.copy(deletedAt = null, updatedAt = now, dirty = true))
+        noteDao.upsert(note.copy(deletedAt = null, updatedAt = laterThan(note.updatedAt, now), dirty = true))
       }
     }
 
     /** Efface la note pour de bon (et son fichier sur Drive à la prochaine synchronisation). */
     suspend fun purgeNote(id: String) {
+      val note = noteDao.get(id) ?: return
+      // noted first: interrupted here, the note is simply still in the trash
+      syncPreferences.addPendingRemoteDelete("note:$id", PendingPurge(note.syncedUpdatedAt, note.updatedAt))
       versionDao.deleteForNote(id)
       noteDao.delete(id)
-      syncPreferences.addPendingRemoteDelete("note:$id")
+      attachments.removeForNote(id)
+    }
+
+    /** Deleted for good on another device: erased here with its files, unless changed since [expected]. */
+    suspend fun erasePurgedNote(
+      id: String,
+      expected: Long,
+    ) {
+      if (noteDao.deleteIfUnchanged(id, expected) == 0) return
+      versionDao.deleteForNote(id)
+      attachments.forgetForNote(id)
+    }
+
+    /** A text that a sync replaced stays in the versions of the note. */
+    suspend fun keepVersion(note: NoteEntity) {
+      if (note.title.isBlank() && note.body.isBlank()) return
+      versionDao.keep(note.id, note.title, note.body, note.updatedAt, clock())
     }
 
     /** Efface le dossier pour de bon, avec ses sous-dossiers et ses notes supprimés. */
@@ -290,8 +321,9 @@ class NotesRepository
       val subtree = folderWithDescendants(id, all.map { it.toFolder() })
       noteDao.getAll().filter { it.folderId in subtree && it.deletedAt != null }.forEach { purgeNote(it.id) }
       all.filter { it.id in subtree && it.deletedAt != null }.forEach { folder ->
+        syncPreferences.addPendingRemoteDelete("folder:${folder.id}", PendingPurge(folder.syncedUpdatedAt, folder.updatedAt))
+        noteDao.leaveFolder(folder.id, clock())
         folderDao.delete(folder.id)
-        syncPreferences.addPendingRemoteDelete("folder:${folder.id}")
       }
     }
 
@@ -388,6 +420,10 @@ class NotesRepository
         updateNote(id, title, body, base)
         discardIfEmpty(id)
       }
+    }
+
+    private companion object {
+      const val MAX_STEP = 1_000L
     }
   }
 

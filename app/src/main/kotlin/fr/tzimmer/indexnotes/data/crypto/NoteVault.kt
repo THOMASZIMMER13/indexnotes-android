@@ -1,19 +1,11 @@
 package fr.tzimmer.indexnotes.data.crypto
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.security.KeyStore
-import java.util.Base64
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -36,10 +28,15 @@ enum class VaultStatus {
  */
 @Singleton
 class NoteVault
-  @Inject
-  constructor(
-    @ApplicationContext context: Context,
+  internal constructor(
+    context: Context,
+    private val box: SecretBox,
   ) {
+    @Inject
+    constructor(
+      @ApplicationContext context: Context,
+    ) : this(context, KeystoreBox("indexnotes_vault"))
+
     private val prefs = context.getSharedPreferences("vault", Context.MODE_PRIVATE)
     private var key: ByteArray? = null
 
@@ -65,7 +62,7 @@ class NoteVault
     private fun currentKey(): ByteArray? {
       key?.let { return it }
       val sealed = prefs.getString(KEY_SEALED_KEY, null) ?: return null
-      return runCatching { open(sealed) }.getOrNull()?.also { key = it }
+      return runCatching { box.open(sealed) }.getOrNull()?.also { key = it }
     }
 
     /** Sets up the encryption: a new vault key and its recovery code, returned to be noted. */
@@ -89,7 +86,13 @@ class NoteVault
 
     /** The recovery code, to show it again (after the fingerprint). */
     @Synchronized
-    fun recoveryCode(): String? = prefs.getString(KEY_SEALED_CODE, null)?.let { runCatching { String(open(it)) }.getOrNull() }
+    fun recoveryCode(): String? = prefs.getString(KEY_SEALED_CODE, null)?.let { runCatching { String(box.open(it)) }.getOrNull() }
+
+    /** The wrapped key of this phone, to put back on a Drive where it is missing. */
+    fun wrapped(): String? = prefs.getString(KEY_WRAPPED, null)
+
+    /** Another Google account: its Drive has not received this phone's key. */
+    fun forgetUpload() = prefs.edit { putBoolean(KEY_UPLOADED, false) }
 
     /** The wrapped key to put on Drive, while it is not there yet. */
     fun wrappedToUpload(): String? = prefs.getString(KEY_WRAPPED, null)?.takeIf { prefs.getBoolean(KEY_UPLOADED, false).not() }
@@ -104,7 +107,10 @@ class NoteVault
     fun foundOnDrive(file: String) {
       val wrapped = Regex("\"wrapped\"\\s*:\\s*\"([^\"]+)\"").find(file)?.groupValues?.get(1) ?: return
       val mine = prefs.getString(KEY_WRAPPED, null)
-      if (mine == wrapped) return
+      if (mine == wrapped) {
+        markUploaded()
+        return
+      }
       if (mine != null && prefs.getBoolean(KEY_UPLOADED, false)) return
       key = null
       prefs.edit {
@@ -139,48 +145,15 @@ class NoteVault
     ) {
       key = newKey
       prefs.edit {
-        putString(KEY_SEALED_KEY, seal(newKey))
-        putString(KEY_SEALED_CODE, seal(code.toByteArray()))
+        putString(KEY_SEALED_KEY, box.seal(newKey))
+        putString(KEY_SEALED_CODE, box.seal(code.toByteArray()))
         putString(KEY_WRAPPED, wrapped)
         putBoolean(KEY_UPLOADED, uploaded)
       }
       _status.value = VaultStatus.READY
     }
 
-    // --- the Android Keystore key that protects what is stored here
-
-    private fun keystoreKey(): SecretKey {
-      val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-      (store.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
-      val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
-      generator.init(
-        KeyGenParameterSpec
-          .Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-          .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-          .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-          .setKeySize(VaultCrypto.KEY_BYTES * 8)
-          .build(),
-      )
-      return generator.generateKey()
-    }
-
-    private fun seal(bytes: ByteArray): String {
-      val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, keystoreKey()) }
-      val encoder = Base64.getEncoder()
-      return encoder.encodeToString(cipher.iv) + "." + encoder.encodeToString(cipher.doFinal(bytes))
-    }
-
-    private fun open(sealed: String): ByteArray {
-      val (iv, data) = sealed.split('.').map { Base64.getDecoder().decode(it) }
-      val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, keystoreKey(), GCMParameterSpec(TAG_BITS, iv)) }
-      return cipher.doFinal(data)
-    }
-
     private companion object {
-      const val KEYSTORE = "AndroidKeyStore"
-      const val ALIAS = "indexnotes_vault"
-      const val TRANSFORMATION = "AES/GCM/NoPadding"
-      const val TAG_BITS = 128
       const val CODE_GROUP = 4
       const val KEY_SEALED_KEY = "sealed_key"
       const val KEY_SEALED_CODE = "sealed_code"

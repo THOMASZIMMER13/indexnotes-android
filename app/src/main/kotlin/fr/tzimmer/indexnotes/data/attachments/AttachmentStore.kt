@@ -90,6 +90,12 @@ class AttachmentStore
         if (attachment.remoteId == null) dao.delete(id) else dao.upsert(attachment.copy(deletedAt = System.currentTimeMillis()))
       }
 
+    /** The note is deleted for good: its files too, here and at the next sync on Drive. */
+    suspend fun removeForNote(noteId: String) = dao.getForNote(noteId).forEach { remove(it.id) }
+
+    /** The note was deleted for good on another device, which takes care of Drive. */
+    suspend fun forgetForNote(noteId: String) = dao.getForNote(noteId).forEach { forget(it.id) }
+
     /** Removed on another device: gone here too. */
     suspend fun forget(id: String) =
       withContext(Dispatchers.IO) {

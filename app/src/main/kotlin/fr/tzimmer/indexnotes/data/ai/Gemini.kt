@@ -1,10 +1,10 @@
 package fr.tzimmer.indexnotes.data.ai
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
+import fr.tzimmer.indexnotes.data.crypto.KeystoreBox
+import fr.tzimmer.indexnotes.data.crypto.SecretBox
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,13 +17,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
-import java.security.KeyStore
 import java.util.Base64
 import java.util.concurrent.TimeUnit
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -44,11 +39,12 @@ class GeminiKey
     @ApplicationContext context: Context,
   ) {
     private val prefs = context.getSharedPreferences("gemini", Context.MODE_PRIVATE)
+    private val box: SecretBox = KeystoreBox("indexnotes_gemini")
     private val _present = MutableStateFlow(prefs.contains(KEY_SEALED))
     val present: StateFlow<Boolean> = _present.asStateFlow()
 
     fun set(key: String) {
-      prefs.edit { putString(KEY_SEALED, seal(key.trim().toByteArray())) }
+      prefs.edit { putString(KEY_SEALED, box.seal(key.trim().toByteArray())) }
       _present.value = true
     }
 
@@ -57,41 +53,9 @@ class GeminiKey
       _present.value = false
     }
 
-    fun get(): String? = prefs.getString(KEY_SEALED, null)?.let { runCatching { String(open(it)) }.getOrNull() }
-
-    private fun keystoreKey(): SecretKey {
-      val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-      (store.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
-      val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
-      generator.init(
-        KeyGenParameterSpec
-          .Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-          .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-          .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-          .setKeySize(KEY_BITS)
-          .build(),
-      )
-      return generator.generateKey()
-    }
-
-    private fun seal(bytes: ByteArray): String {
-      val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, keystoreKey()) }
-      val encoder = Base64.getEncoder()
-      return encoder.encodeToString(cipher.iv) + "." + encoder.encodeToString(cipher.doFinal(bytes))
-    }
-
-    private fun open(sealed: String): ByteArray {
-      val (iv, data) = sealed.split('.').map { Base64.getDecoder().decode(it) }
-      val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, keystoreKey(), GCMParameterSpec(TAG_BITS, iv)) }
-      return cipher.doFinal(data)
-    }
+    fun get(): String? = prefs.getString(KEY_SEALED, null)?.let { runCatching { String(box.open(it)) }.getOrNull() }
 
     private companion object {
-      const val KEYSTORE = "AndroidKeyStore"
-      const val ALIAS = "indexnotes_gemini"
-      const val TRANSFORMATION = "AES/GCM/NoPadding"
-      const val TAG_BITS = 128
-      const val KEY_BITS = 256
       const val KEY_SEALED = "sealed_key"
     }
   }

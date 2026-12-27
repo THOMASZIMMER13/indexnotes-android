@@ -3,6 +3,7 @@ package fr.tzimmer.indexnotes.data.sync
 import android.content.Context
 import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
+import fr.tzimmer.indexnotes.domain.PendingPurge
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,15 +44,49 @@ class SyncPreferences
 
     /**
      * Les éléments supprimés définitivement du téléphone, dont le fichier reste à effacer de Drive
-     * (« note:<id> » ou « folder:<id> ») : sans cela, la synchronisation les ferait revenir.
+     * (« note:<id> » ou « folder:<id> »), avec la version connue à ce moment (« @ » : celle de
+     * Drive ; « < » : celle du téléphone) : sans cela, la synchronisation les ferait revenir.
      */
-    var pendingRemoteDeletes: Set<String>
-      get() = prefs.getStringSet(KEY_PENDING_DELETES, emptySet()).orEmpty().toSet()
-      set(value) = prefs.edit { putStringSet(KEY_PENDING_DELETES, value) }
+    val pendingPurges: Map<String, PendingPurge>
+      get() =
+        prefs.getStringSet(KEY_PENDING_DELETES, emptySet()).orEmpty().associate { line ->
+          line.substringBefore('@').substringBefore('<') to
+            PendingPurge(line.substringAfter('@', "").toLongOrNull(), line.substringAfter('<', "").toLongOrNull())
+        }
 
-    fun addPendingRemoteDelete(key: String) {
-      pendingRemoteDeletes = pendingRemoteDeletes + key
+    val pendingRemoteDeletes: Set<String> get() = pendingPurges.keys
+
+    @Synchronized
+    fun addPendingRemoteDelete(
+      key: String,
+      purge: PendingPurge,
+    ) = savePurges(pendingPurges + (key to purge))
+
+    /** Drive knows: these deletions no longer wait. */
+    @Synchronized
+    fun removePendingPurges(done: Set<String>) = savePurges(pendingPurges - done)
+
+    private fun savePurges(purges: Map<String, PendingPurge>) {
+      val lines =
+        purges.map { (key, purge) ->
+          when {
+            purge.base != null -> "$key@${purge.base}"
+            purge.upTo != null -> "$key<${purge.upTo}"
+            else -> key
+          }
+        }
+      prefs.edit { putStringSet(KEY_PENDING_DELETES, lines.toSet()) }
     }
+
+    /** The Google account of the last sync, to notice when another one is connected. */
+    var syncedAccount: String?
+      get() = prefs.getString(KEY_ACCOUNT, null)
+      set(value) = prefs.edit { putString(KEY_ACCOUNT, value) }
+
+    /** Just (re)connected: the next sync looks at which account it is. */
+    var accountToCheck: Boolean
+      get() = prefs.getBoolean(KEY_CHECK_ACCOUNT, false)
+      set(value) = prefs.edit { putBoolean(KEY_CHECK_ACCOUNT, value) }
 
     /** Where the list of Drive changes was read up to; null: next sync reads everything. */
     var changesToken: String?
@@ -122,6 +157,8 @@ class SyncPreferences
     private companion object {
       const val KEY_SHARES = "shares"
       const val KEY_EMAIL = "account_email"
+      const val KEY_ACCOUNT = "synced_account"
+      const val KEY_CHECK_ACCOUNT = "check_account"
       const val KEY_CHANGES = "changes_token"
       const val KEY_FORMAT_2 = "write_format_2"
       const val KEY_BACKGROUND = "background_sync"

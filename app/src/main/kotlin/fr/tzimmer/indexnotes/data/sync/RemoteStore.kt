@@ -67,18 +67,43 @@ interface SharingStore : RemoteStore {
   )
 }
 
+/** Everything the sync engine asks of its store: files of bytes, the list of changes, the account. */
+interface SyncStore : SharingStore {
+  /** A new file of bytes (an attachment); its id. */
+  suspend fun createBytes(
+    folderId: String,
+    name: String,
+    properties: Map<String, String>,
+    bytes: ByteArray,
+    mime: String,
+  ): String
+
+  suspend fun readBytes(fileId: String): ByteArray
+
+  /** Where the list of changes starts now. */
+  suspend fun startPageToken(): String
+
+  /** The changes since [pageToken], and the token for next time. */
+  suspend fun changes(pageToken: String): Pair<List<DriveChange>, String>
+
+  /** The address of the connected account; null when the store does not say. */
+  suspend fun accountEmail(): String?
+
+  suspend fun canEdit(fileId: String): Boolean
+}
+
 /** Google Drive, with the access token of this sync. */
 class DriveStore(
   private val api: DriveApi,
   private val token: String,
   private val prefs: SyncPreferences,
   private val log: AppLog,
-) : SharingStore {
+) : SyncStore {
   override val name = "Google Drive"
 
-  suspend fun startPageToken(): String = api.startPageToken(token)
+  override suspend fun startPageToken(): String = api.startPageToken(token)
 
-  suspend fun createBytes(
+  override suspend fun createBytes(
     folderId: String,
     name: String,
     properties: Map<String, String>,
@@ -86,9 +111,9 @@ class DriveStore(
     mime: String,
   ): String = api.createBytes(token, folderId, name, properties, bytes, mime)
 
-  suspend fun readBytes(fileId: String): ByteArray = api.downloadBytes(token, fileId)
+  override suspend fun readBytes(fileId: String): ByteArray = api.downloadBytes(token, fileId)
 
-  suspend fun changes(pageToken: String) = api.changes(token, pageToken)
+  override suspend fun changes(pageToken: String) = api.changes(token, pageToken)
 
   /** The oldest "IndexNotes" folder; the others, made by two first connections at once, merged into it. */
   override suspend fun root(): String {
@@ -146,9 +171,9 @@ class DriveStore(
     readOnly: Boolean,
   ) = api.share(token, fileId, email, if (readOnly) "reader" else "writer")
 
-  suspend fun accountEmail(): String? = api.accountEmail(token)
+  override suspend fun accountEmail(): String? = api.accountEmail(token)
 
-  suspend fun canEdit(fileId: String): Boolean = api.canEdit(token, fileId)
+  override suspend fun canEdit(fileId: String): Boolean = api.canEdit(token, fileId)
 
   override suspend fun permissions(fileId: String) = api.permissions(token, fileId)
 

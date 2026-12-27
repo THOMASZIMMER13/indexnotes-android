@@ -33,11 +33,15 @@ sealed interface SyncAction {
   val id: String
   val kind: SyncKind
 
-  /** Envoyer l'élément du téléphone : nouveau fichier si [fileId] est null, sinon le remplacer. */
+  /**
+   * Envoyer l'élément du téléphone : nouveau fichier si [fileId] est null, sinon le remplacer.
+   * [overOlder] : le fichier remplacé vient d'un appareil en retard, son texte est à garder.
+   */
   data class Upload(
     override val id: String,
     override val kind: SyncKind,
     val fileId: String?,
+    val overOlder: Boolean = false,
   ) : SyncAction
 
   /** Télécharger le fichier de Drive pour remplacer (ou créer) l'élément du téléphone. */
@@ -74,7 +78,7 @@ sealed interface SyncAction {
  *   un dossier garde la modification la plus récente.
  *
  * Sans [LocalRecord.base] (avant la première synchronisation avec cette information), la
- * modification la plus récente gagne. Une note vide n'est jamais envoyée. Les dossiers passent
+ * modification la plus récente gagne, sauf pour une note modifiée ici : les textes sont comparés. Une note vide n'est jamais envoyée. Les dossiers passent
  * avant les notes, pour qu'une note arrive toujours après son dossier.
  */
 fun planSync(
@@ -110,14 +114,20 @@ private fun planPair(
   val clean = SyncAction.MarkClean(item.id, item.kind, item.updatedAt)
   val base = item.base
 
-  // sans version de référence : la modification la plus récente gagne
+  // sans version de référence : la modification la plus récente gagne, sauf pour une note dont le
+  // téléphone a une modification à envoyer (rien ne dit d'où vient l'autre : on compare les textes)
   if (base == null) {
     return when {
+      item.dirty && item.kind == SyncKind.NOTE && match.updatedAt != item.updatedAt -> SyncAction.Conflict(item.id, item.kind, match.fileId)
       match.updatedAt > item.updatedAt -> download
       match.updatedAt < item.updatedAt -> upload
       else -> clean
     }
   }
+
+  // versions only go up: an older one than the last known comes from a late phone that filled an
+  // emptied Drive. What this phone has is more recent.
+  if (match.updatedAt < base) return upload.copy(overOlder = true)
 
   val remoteChanged = match.updatedAt != base
   return when {

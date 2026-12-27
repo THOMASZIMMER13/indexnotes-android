@@ -11,7 +11,8 @@ import androidx.sqlite.execSQL
 /**
  * What the last sync of an item left, per remote store ([provider]): its file there, the SHA-256
  * of what was sent or received (the integrity audit compares it), and the text at that moment
- * ([baseBody]: the common base of a three-way merge).
+ * ([baseBody]: the common base of a three-way merge). No [remoteId]: a first upload that was
+ * not confirmed yet.
  */
 @Entity(tableName = "sync_state", primaryKeys = ["kind", "entityId", "provider"])
 data class SyncStateEntity(
@@ -41,6 +42,10 @@ interface SyncStateDao {
     kind: String,
     entityId: String,
   )
+
+  /** Another Google account: nothing is known of its Drive. */
+  @Query("DELETE FROM sync_state")
+  suspend fun deleteAll()
 }
 
 /** Version 6 : l'état de synchronisation, séparé des notes, par lieu de stockage. */

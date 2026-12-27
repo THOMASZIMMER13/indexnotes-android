@@ -226,6 +226,11 @@ class SharedFolders
       val uploaded = mutableListOf<Pair<SyncKind, String>>()
       var changed = removals.dropFromFile.isNotEmpty()
 
+      // what comes from the file is written only if the item has not changed here meanwhile
+      val folderDates = folderDao.getAll().associate { shareKey(SyncKind.FOLDER, it.id) to it.updatedAt }
+      val localDates = folderDates + noteDao.getAll().associate { shareKey(SyncKind.NOTE, it.id) to it.updatedAt }
+      val expectedOf = { action: SyncAction -> localDates[shareKey(action.kind, action.id)] }
+
       for (action in planSync(local, remote)) {
         when (action) {
           is SyncAction.Upload -> {
@@ -238,7 +243,7 @@ class SharedFolders
           }
 
           is SyncAction.Download -> {
-            apply(share, payload, action.kind, action.id)
+            apply(share, payload, action.kind, action.id, expectedOf(action))
           }
 
           is SyncAction.MarkClean -> {
@@ -246,15 +251,18 @@ class SharedFolders
           }
 
           is SyncAction.Conflict -> {
-            noteById[action.id]?.let { repository.keepConflictCopy(it) }
-            apply(share, payload, action.kind, action.id)
+            val theirs = sentNotes[action.id]
+            noteById[action.id]?.let { mine ->
+              if (theirs?.title != mine.title || theirs.body != mine.body) repository.keepConflictCopy(mine)
+            }
+            apply(share, payload, action.kind, action.id, expectedOf(action))
           }
         }
       }
 
       val result = payloadOf(share.folderId, sentFolders.values.toList(), sentNotes.values.toList())
       // "lecture seule": what changed here stays on this phone
-      val canEdit = (store as? DriveStore)?.canEdit(share.fileId) ?: true
+      val canEdit = (store as? SyncStore)?.canEdit(share.fileId) ?: true
       updateFlags(share, readOnly = canEdit.not(), sealed = opened.sealed != null)
       val sealed = opened.sealed
       var members = sealed?.members
@@ -329,7 +337,7 @@ class SharedFolders
       store: RemoteStore,
       fileId: String,
     ): Boolean {
-      val drive = store as? DriveStore ?: return false
+      val drive = store as? SyncStore ?: return false
       val email = accountEmail(drive) ?: return false
       repeat(ATTEMPTS) {
         val version = store.version(fileId)
@@ -356,7 +364,7 @@ class SharedFolders
       store: RemoteStore,
       share: Share,
     ) {
-      val drive = store as? DriveStore ?: throw IOException("Google Drive needed")
+      val drive = store as? SyncStore ?: throw IOException("Google Drive needed")
       val email = accountEmail(drive) ?: throw IOException("Google account unknown")
       repeat(ATTEMPTS) {
         val version = store.version(share.fileId)
@@ -414,7 +422,7 @@ class SharedFolders
       if (current.readOnly != readOnly || current.sealed != sealed) prefs.putShare(current.copy(readOnly = readOnly, sealed = sealed))
     }
 
-    private suspend fun accountEmail(drive: DriveStore): String? =
+    private suspend fun accountEmail(drive: SyncStore): String? =
       prefs.accountEmail ?: drive.accountEmail()?.also { prefs.accountEmail = it }
 
     /** The people the folder is shared with, owner included: only their devices receive the key. */
@@ -428,7 +436,7 @@ class SharedFolders
         } catch (error: DriveException) {
           emptyList()
         }
-      val mine = (store as? DriveStore)?.let { accountEmail(it) }
+      val mine = (store as? SyncStore)?.let { accountEmail(it) }
       return (people.mapNotNull { it.emailAddress } + listOfNotNull(mine)).map { it.lowercase() }.toSet()
     }
 
@@ -437,16 +445,17 @@ class SharedFolders
       payload: SharedPayload,
       kind: SyncKind,
       id: String,
+      expected: Long?,
     ) {
       if (kind == SyncKind.FOLDER) {
         val folder = payload.folders.firstOrNull { it.id == id } ?: return
         // where the shared folder sits is each person's own choice
         val parentId = if (id == share.folderId) folderDao.get(id)?.parentId else folder.parentId
-        folderDao.upsert(folder.toEntity().copy(parentId = parentId))
+        folderDao.replaceIfUnchanged(folder.toEntity().copy(parentId = parentId), expected)
       } else {
         val note = payload.notes.firstOrNull { it.id == id } ?: return
         val folderId = note.folderId?.takeIf { folderDao.get(it) != null } ?: share.folderId
-        noteDao.upsert(note.toEntity().copy(folderId = folderId))
+        noteDao.replaceIfUnchanged(note.toEntity().copy(folderId = folderId), expected)
       }
     }
 

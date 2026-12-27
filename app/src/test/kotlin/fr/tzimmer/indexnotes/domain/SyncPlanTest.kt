@@ -50,12 +50,31 @@ class SyncPlanTest {
     assertEquals(2, plan.size)
   }
 
+  @Test
+  fun `an older version on Drive than the last known one never replaces the note`() {
+    val expected = listOf(SyncAction.Upload("a", SyncKind.NOTE, "file-a", overOlder = true))
+
+    assertEquals(expected, planSync(listOf(local("a", 20, dirty = false, base = 20)), listOf(remote("a", 10))))
+    assertEquals(expected, planSync(listOf(local("a", 30, dirty = true, base = 20)), listOf(remote("a", 10))))
+  }
+
   @Nested
   inner class WithoutBase {
     @Test
     fun `the most recent side wins`() {
-      assertEquals(listOf(SyncAction.Upload("a", SyncKind.NOTE, "file-a")), planSync(listOf(local("a", 20)), listOf(remote("a", 10))))
-      assertEquals(listOf(SyncAction.Download("a", SyncKind.NOTE, "file-a")), planSync(listOf(local("a", 10)), listOf(remote("a", 20))))
+      val old = listOf(local("a", 10, dirty = false))
+      val recent = listOf(local("a", 20, dirty = false))
+
+      assertEquals(listOf(SyncAction.Upload("a", SyncKind.NOTE, "file-a")), planSync(recent, listOf(remote("a", 10))))
+      assertEquals(listOf(SyncAction.Download("a", SyncKind.NOTE, "file-a")), planSync(old, listOf(remote("a", 20))))
+    }
+
+    @Test
+    fun `a note changed here is compared, whichever is the most recent`() {
+      val conflict = listOf(SyncAction.Conflict("a", SyncKind.NOTE, "file-a"))
+
+      assertEquals(conflict, planSync(listOf(local("a", 20)), listOf(remote("a", 10))))
+      assertEquals(conflict, planSync(listOf(local("a", 10)), listOf(remote("a", 20))))
     }
 
     @Test

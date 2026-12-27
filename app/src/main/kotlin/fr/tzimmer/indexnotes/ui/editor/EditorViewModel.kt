@@ -292,7 +292,7 @@ class EditorViewModel
     fun delete() {
       deleted = true
       saveJob?.cancel()
-      viewModelScope.launch { repository.deleteNote(noteId) }
+      repository.deleteOnLeave(noteId)
     }
 
     override fun onCleared() {

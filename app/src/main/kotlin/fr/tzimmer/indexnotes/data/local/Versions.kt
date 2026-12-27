@@ -41,6 +41,20 @@ interface NoteVersionDao {
   @Query("SELECT * FROM note_versions WHERE id = :id")
   suspend fun get(id: Long): NoteVersionEntity?
 
+  /** Keeps a replaced text, whatever the moment of the last version; not twice the same. */
+  @Query(
+    "INSERT INTO note_versions (noteId, title, body, savedAt, capturedAt) " +
+      "SELECT :noteId, :title, :body, :savedAt, :now WHERE NOT EXISTS " +
+      "(SELECT 1 FROM note_versions WHERE noteId = :noteId AND title = :title AND body = :body)",
+  )
+  suspend fun keep(
+    noteId: String,
+    title: String,
+    body: String,
+    savedAt: Long,
+    now: Long,
+  )
+
   @Query("DELETE FROM note_versions WHERE noteId = :noteId")
   suspend fun deleteForNote(noteId: String)
 

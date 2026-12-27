@@ -33,6 +33,9 @@ interface AttachmentDao {
   @Query("SELECT * FROM attachments WHERE noteId = :noteId AND deletedAt IS NULL ORDER BY createdAt")
   fun observe(noteId: String): Flow<List<AttachmentEntity>>
 
+  @Query("SELECT * FROM attachments WHERE noteId = :noteId")
+  suspend fun getForNote(noteId: String): List<AttachmentEntity>
+
   @Query("SELECT * FROM attachments")
   suspend fun getAll(): List<AttachmentEntity>
 
