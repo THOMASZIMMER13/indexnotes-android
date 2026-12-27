@@ -7,8 +7,12 @@ updates:
       interval: weekly
     open-pull-requests-limit: 3
     groups:
+      # on its own: Hilt follows a new Kotlin a few weeks later, the rest must not wait for it
+      kotlin:
+        patterns: ['org.jetbrains.kotlin*']
       libraries:
         patterns: ['*']
+        exclude-patterns: ['org.jetbrains.kotlin*']
   - package-ecosystem: github-actions
     directory: /
     schedule:
