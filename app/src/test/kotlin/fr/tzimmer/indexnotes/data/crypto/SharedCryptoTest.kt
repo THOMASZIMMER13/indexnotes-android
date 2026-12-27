@@ -12,7 +12,7 @@ class SharedCryptoTest {
     val marine = SharedCrypto.newKeyPair()
     val thomas = SharedCrypto.newKeyPair()
     val key = SharedCrypto.newFolderKey()
-    val wrapped = SharedCrypto.wrapFor(marine.publicKey, key)
+    val wrapped = requireNotNull(SharedCrypto.wrapFor(marine.publicKey, key))
 
     assertArrayEquals(key, SharedCrypto.unwrap(marine, wrapped))
     assertNull(SharedCrypto.unwrap(thomas, wrapped))

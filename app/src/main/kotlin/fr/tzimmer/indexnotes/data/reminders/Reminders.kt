@@ -3,6 +3,7 @@ package fr.tzimmer.indexnotes.data.reminders
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlarmManager
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -142,7 +143,17 @@ class ReminderReceiver : BroadcastReceiver() {
           .first()
           .firstOrNull { it.id == id } ?: return@work
       val at = note.reminderAt ?: return@work
-      notify(context, id, displayTitle(note, context.getString(R.string.untitled_note)), excerpt(note))
+      // the phone itself is locked: the title of a locked note is not shown to whoever is there
+      val hidden = note.locked && context.getSystemService(KeyguardManager::class.java).isDeviceLocked
+      val title =
+        if (hidden) {
+          context.getString(
+            R.string.reminder_locked_note,
+          )
+        } else {
+          displayTitle(note, context.getString(R.string.untitled_note))
+        }
+      notify(context, id, title, excerpt(note))
       dependencies.repository().clearReminder(id, at)
     }
   }

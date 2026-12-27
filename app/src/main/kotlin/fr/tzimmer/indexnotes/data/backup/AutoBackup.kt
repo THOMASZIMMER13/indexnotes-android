@@ -17,6 +17,8 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import fr.tzimmer.indexnotes.R
+import fr.tzimmer.indexnotes.data.crypto.KeystoreBox
+import fr.tzimmer.indexnotes.data.crypto.SecretBox
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +36,8 @@ data class AutoBackupState(
   val enabled: Boolean = false,
   val lastAt: Long? = null,
   val lastError: String? = null,
+  // the file is encrypted with the user's password
+  val protected: Boolean = false,
 )
 
 /**
@@ -49,6 +53,8 @@ class AutoBackup
   ) {
     private val prefs = context.getSharedPreferences("auto_backup", Context.MODE_PRIVATE)
 
+    private val box: SecretBox = KeystoreBox("indexnotes_backup")
+
     private val _state = MutableStateFlow(read())
     val state: StateFlow<AutoBackupState> = _state.asStateFlow()
 
@@ -58,6 +64,7 @@ class AutoBackup
         enabled = prefs.getBoolean(KEY_ENABLED, false),
         lastAt = prefs.getLong(KEY_LAST, 0L).takeIf { it > 0 },
         lastError = prefs.getString(KEY_ERROR, null),
+        protected = prefs.contains(KEY_PASSWORD),
       )
 
     /** The folder picked by the user: kept with a lasting permission, and the backup turned on. */
@@ -80,23 +87,39 @@ class AutoBackup
       AutoBackupWorker.schedule(context, enabled && _state.value.folder != null)
     }
 
+    /** The password that encrypts the next backups, kept sealed by the Keystore; empty: no longer encrypted. */
+    fun setPassword(password: String) {
+      prefs.edit { if (password.isEmpty()) remove(KEY_PASSWORD) else putString(KEY_PASSWORD, box.seal(password.toByteArray())) }
+      _state.value = read()
+    }
+
     /** One backup now; null when it worked, otherwise the reason. */
     suspend fun backupNow(): String? {
       val tree = _state.value.folder ?: return context.getString(R.string.auto_backup_no_folder)
+      val resolver = context.contentResolver
+      var created: Uri? = null
       val error =
         try {
-          val resolver = context.contentResolver
+          // a password that can no longer be read never gives a readable backup instead
+          val password =
+            prefs.getString(KEY_PASSWORD, null)?.let { sealed ->
+              runCatching { String(box.open(sealed)) }.getOrNull()
+                ?: throw BackupException(context.getString(R.string.auto_backup_password_lost))
+            }
           val dir = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-          val name = PREFIX + SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.ROOT).format(Date()) + ".zip"
-          val file =
-            DocumentsContract.createDocument(resolver, dir, "application/zip", name)
-              ?: throw BackupException("The folder refused the file")
-          backup.export(file, context.getString(R.string.untitled_note))
+          val name = PREFIX + SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.ROOT).format(Date()) + if (password == null) PLAIN else SEALED
+          val mime = if (password == null) "application/zip" else "application/octet-stream"
+          val file = DocumentsContract.createDocument(resolver, dir, mime, name) ?: throw BackupException("The folder refused the file")
+          created = file
+          backup.export(file, context.getString(R.string.untitled_note), password)
+          created = null
           prune(tree)
           null
         } catch (error: CancellationException) {
+          created?.let { discard(it) }
           throw error
         } catch (error: Exception) {
+          created?.let { discard(it) }
           error.message ?: error.javaClass.simpleName
         }
       prefs.edit {
@@ -105,6 +128,11 @@ class AutoBackup
       }
       _state.value = read()
       return error
+    }
+
+    /** A backup that failed midway: its empty or cut file does not stay among the good ones. */
+    private fun discard(file: Uri) {
+      runCatching { DocumentsContract.deleteDocument(context.contentResolver, file) }
     }
 
     /** Only the [KEEP] most recent automatic backups stay in the folder. */
@@ -116,7 +144,7 @@ class AutoBackup
       resolver.query(children, projection, null, null, null)?.use { cursor ->
         while (cursor.moveToNext()) {
           val name = cursor.getString(1).orEmpty()
-          if (name.startsWith(PREFIX) && name.endsWith(".zip")) ours += cursor.getString(0) to name
+          if (name.startsWith(PREFIX) && (name.endsWith(PLAIN) || name.endsWith(SEALED))) ours += cursor.getString(0) to name
         }
       }
       ours.sortedByDescending { it.second }.drop(KEEP).forEach { (id, _) ->
@@ -127,6 +155,9 @@ class AutoBackup
     companion object {
       const val KEEP = 5
       private const val PREFIX = "IndexNotes-auto-"
+      private const val PLAIN = ".zip"
+      private const val SEALED = ".indexnotes"
+      private const val KEY_PASSWORD = "sealed_password"
       private const val KEY_FOLDER = "folder"
       private const val KEY_ENABLED = "enabled"
       private const val KEY_LAST = "last_at"

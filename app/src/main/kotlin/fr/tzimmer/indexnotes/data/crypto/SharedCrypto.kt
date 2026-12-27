@@ -48,15 +48,21 @@ object SharedCrypto {
 
   fun decode(text: String): ByteArray? = runCatching { unb64.decode(text) }.getOrNull()
 
-  /** The folder key, wrapped for the device whose public key is [recipient]. */
+  /** The folder key, wrapped for the device whose public key is [recipient]; null when that key is not a valid one. */
   fun wrapFor(
     recipient: ByteArray,
     folderKey: ByteArray,
-  ): String {
+  ): String? {
     val ephemeral = X25519PrivateKeyParameters(random)
     val ephemeralPublic = ephemeral.generatePublicKey().encoded
     val shared = ByteArray(KEY_BYTES)
-    ephemeral.generateSecret(X25519PublicKeyParameters(recipient, 0), shared, 0)
+    try {
+      ephemeral.generateSecret(X25519PublicKeyParameters(recipient, 0), shared, 0)
+    } catch (error: IllegalStateException) {
+      return null
+    } catch (error: IllegalArgumentException) {
+      return null
+    }
     val key = stretch(shared, ephemeralPublic, recipient)
     val iv = ByteArray(IV_BYTES).also(random::nextBytes)
     val sealed = gcm(Cipher.ENCRYPT_MODE, key, iv).doFinal(folderKey)

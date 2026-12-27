@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.tzimmer.indexnotes.data.repository.NoteContent
+import fr.tzimmer.indexnotes.data.sync.DriveApi
 import fr.tzimmer.indexnotes.data.sync.DriveException
 import fr.tzimmer.indexnotes.domain.TOMBSTONE_DAYS
 import kotlinx.coroutines.flow.first
@@ -504,6 +505,111 @@ class SyncEngineTest {
       assertTrue(b.visible().none { it.id == id })
       assertEquals("Cadeaux", b.note(other)?.body)
       assertNull(a.note(id))
+    }
+
+  private suspend fun sharedFile() =
+    drive.files.values
+      .single { it.properties[DriveApi.PROP_KIND] == "shared" }
+      .let { String(it.content) }
+
+  @Test
+  fun lockingANoteTakesItOutOfAReadableSharedFolder() =
+    runBlocking {
+      a.vault.create()
+      val folder = a.notes.createFolder("Famille", null)
+      val secret = a.write("Portail", "Le code est 1234", folder)
+      val other = a.write("Idées", "Cadeaux", folder)
+      a.sync(drive)
+      a.shared.create(drive, drive.root(), folder)
+      syncAll()
+      assertTrue(b.vault.unlock(requireNotNull(a.vault.recoveryCode())))
+      assertTrue("1234" in sharedFile())
+
+      a.notes.setLocked(secret, true)
+      // the other phone syncs in between
+      a.sync(drive)
+      b.sync(drive)
+      syncAll()
+      assertFalse("1234" in sharedFile())
+      assertFalse(drive.texts().any { "1234" in it })
+      for (phone in listOf(a, b)) {
+        assertEquals("Le code est 1234", phone.note(secret)?.body)
+        assertEquals(true, phone.note(secret)?.locked)
+        assertNull(phone.note(secret)?.deletedAt)
+        assertEquals(folder, phone.note(secret)?.folderId)
+        assertEquals("Cadeaux", phone.note(other)?.body)
+      }
+
+      // unlocked, it is shared again
+      a.notes.setLocked(secret, false)
+      a.edit(secret, "Le code est 5678")
+      syncAll()
+      assertTrue("5678" in sharedFile())
+      assertEquals("Le code est 5678", b.note(secret)?.body)
+      assertEquals(2, a.visible().size)
+      assertEquals(2, b.visible().size)
+    }
+
+  @Test
+  fun aLockedNoteDoesNotEnterAFolderBeingShared() =
+    runBlocking {
+      a.vault.create()
+      val folder = a.notes.createFolder("Famille", null)
+      val secret = a.write("Portail", "Le code est 1234", folder)
+      a.notes.setLocked(secret, true)
+      a.sync(drive)
+      a.shared.create(drive, drive.root(), folder)
+      syncAll()
+      assertFalse(drive.texts().any { "1234" in it })
+      assertEquals("Le code est 1234", a.note(secret)?.body)
+      assertTrue(b.vault.unlock(requireNotNull(a.vault.recoveryCode())))
+      syncAll()
+      assertEquals("Le code est 1234", b.note(secret)?.body)
+      assertEquals(folder, b.note(secret)?.folderId)
+    }
+
+  @Test
+  fun anotherPersonNoLongerSeesANoteThatWasLocked() =
+    runBlocking {
+      a.vault.create()
+      val folder = a.notes.createFolder("Famille", null)
+      val secret = a.write("Portail", "Le code est 1234", folder)
+      a.sync(drive)
+      val share = a.shared.create(drive, drive.root(), folder)
+      a.sync(drive)
+      // someone else: another account, whose own Drive only knows the shared file
+      val theirs = GuestDrive(drive, share.fileId)
+      b.shared.join(theirs, share.fileId)
+      b.sync(theirs)
+      assertEquals("Le code est 1234", b.note(secret)?.body)
+
+      a.notes.setLocked(secret, true)
+      repeat(2) { a.sync(drive) }
+      b.sync(theirs)
+      assertTrue(b.visible().none { it.id == secret })
+      b.sync(theirs)
+      repeat(2) { a.sync(drive) }
+      assertNull(a.note(secret)?.deletedAt)
+      assertEquals("Le code est 1234", a.note(secret)?.body)
+    }
+
+  @Test
+  fun leavingASharedFolderKeepsWhatWasNeverShared() =
+    runBlocking {
+      val folder = a.notes.createFolder("Famille", null)
+      val shared = a.write("Idées", "Cadeaux", folder)
+      a.sync(drive)
+      val share = a.shared.create(drive, drive.root(), folder)
+      a.sync(drive)
+      val theirs = GuestDrive(drive, share.fileId)
+      b.shared.join(theirs, share.fileId)
+      val own = b.write("À moi", "Privé", folder)
+      b.notes.setLocked(own, true)
+      b.sync(theirs)
+      b.shared.leave(b.prefs.shares.single())
+      assertNull(b.note(shared))
+      assertEquals("Privé", b.note(own)?.body)
+      assertNull(b.note(own)?.folderId)
     }
 
   // --- the network lost at any moment

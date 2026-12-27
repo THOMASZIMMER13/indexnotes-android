@@ -65,6 +65,8 @@ import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.data.sync.BackgroundSyncWorker
 import fr.tzimmer.indexnotes.data.sync.DriveSyncManager
 import fr.tzimmer.indexnotes.data.sync.SyncPreferences
+import fr.tzimmer.indexnotes.ui.common.BackupPasswordDialog
+import fr.tzimmer.indexnotes.ui.common.NoScreenLockDialog
 import fr.tzimmer.indexnotes.ui.common.SectionHeader
 import fr.tzimmer.indexnotes.ui.common.TextInputDialog
 import fr.tzimmer.indexnotes.ui.common.authenticate
@@ -95,6 +97,8 @@ class SettingsViewModel
     fun setBackupFolder(tree: Uri) = autoBackup.setFolder(tree)
 
     fun setBackupEnabled(enabled: Boolean) = autoBackup.setEnabled(enabled)
+
+    fun setBackupPassword(password: String) = autoBackup.setPassword(password)
 
     fun checkIntegrity() = sync.checkIntegrity()
 
@@ -176,6 +180,8 @@ fun SettingsScreen(
   var shownCode by remember { mutableStateOf<String?>(null) }
   var typingCode by remember { mutableStateOf(false) }
   var confirmCreate by remember { mutableStateOf(false) }
+  var noScreenLock by remember { mutableStateOf(false) }
+  var askingBackupPassword by remember { mutableStateOf(false) }
   val backupState by viewModel.backupState.collectAsStateWithLifecycle()
   val pickFolder =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
@@ -302,6 +308,7 @@ fun SettingsScreen(
                   title = resources.getString(R.string.vault_show_code),
                   onSuccess = { shownCode = viewModel.recoveryCode() },
                   onFailure = { message -> announce(message) },
+                  onNoScreenLock = { noScreenLock = true },
                 )
               },
             ) { Text(stringResource(R.string.vault_show_code)) }
@@ -352,6 +359,14 @@ fun SettingsScreen(
             modifier = Modifier.padding(top = 4.dp),
           )
         }
+        Text(
+          stringResource(if (backupState.protected) R.string.auto_backup_protected else R.string.auto_backup_readable),
+          color = if (backupState.protected) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+          modifier = Modifier.padding(top = 4.dp),
+        )
+        OutlinedButton(onClick = { askingBackupPassword = true }, modifier = Modifier.padding(top = 12.dp)) {
+          Text(stringResource(if (backupState.protected) R.string.auto_backup_password_change else R.string.auto_backup_password_set))
+        }
         OutlinedButton(onClick = { pickFolder.launch(null) }, modifier = Modifier.padding(top = 12.dp)) {
           Text(stringResource(if (folder == null) R.string.auto_backup_pick else R.string.auto_backup_change))
         }
@@ -374,6 +389,21 @@ fun SettingsScreen(
         }
       }
     }
+  }
+
+  if (noScreenLock) NoScreenLockDialog(onUseCode = null, onDismiss = { noScreenLock = false })
+
+  if (askingBackupPassword) {
+    BackupPasswordDialog(
+      forExport = true,
+      wrongBefore = false,
+      onConfirm = { password ->
+        askingBackupPassword = false
+        viewModel.setBackupPassword(password)
+        announce(resources.getString(if (password.isEmpty()) R.string.auto_backup_password_removed else R.string.auto_backup_password_done))
+      },
+      onDismiss = { askingBackupPassword = false },
+    )
   }
 
   if (confirmCreate) {

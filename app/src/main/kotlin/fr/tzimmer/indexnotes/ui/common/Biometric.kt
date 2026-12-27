@@ -1,5 +1,6 @@
 package fr.tzimmer.indexnotes.ui.common
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
@@ -10,15 +11,21 @@ import androidx.fragment.app.FragmentActivity
 
 /**
  * Demande l'empreinte, le visage ou le code du téléphone (la fenêtre d'Android, accessible avec
- * TalkBack). [onSuccess] une fois identifié ; [onFailure] si l'utilisateur annule ou si le
- * téléphone n'a aucun verrouillage configuré, avec le message d'Android.
+ * TalkBack). [onSuccess] une fois identifié ; [onFailure] si l'utilisateur annule, avec le message
+ * d'Android ; [onNoScreenLock] si le téléphone n'a ni empreinte, ni visage, ni code : rien ne
+ * pourrait alors ouvrir la note.
  */
 fun authenticate(
   activity: FragmentActivity,
   title: String,
   onSuccess: () -> Unit,
   onFailure: (String) -> Unit,
+  onNoScreenLock: () -> Unit,
 ) {
+  if (activity.getSystemService(KeyguardManager::class.java).isDeviceSecure.not()) {
+    onNoScreenLock()
+    return
+  }
   val prompt =
     BiometricPrompt(
       activity,

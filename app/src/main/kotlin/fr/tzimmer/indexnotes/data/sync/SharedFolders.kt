@@ -74,7 +74,18 @@ class SharedFolders
     suspend fun syncAll(
       store: RemoteStore,
       personalFiles: List<RemoteFile>,
+      vaultReady: Boolean,
     ): Set<String> {
+      // the notes of the personal Drive, with their dates
+      val personal =
+        personalFiles
+          .filter { it.properties[DriveApi.PROP_KIND] == "note" }
+          .mapNotNull { file ->
+            file.properties[DriveApi.PROP_ID]?.let {
+              it to
+                (file.properties[DriveApi.PROP_UPDATED]?.toLongOrNull() ?: 0L)
+            }
+          }.toMap()
       // shared from another phone of this account: the file sits in the personal Drive folder
       val mine =
         personalFiles.filter { it.properties[DriveApi.PROP_KIND] == KIND_SHARED }
@@ -85,8 +96,9 @@ class SharedFolders
       val excluded = mutableSetOf<String>()
       for (share in prefs.shares) {
         try {
-          sync(store, share)
-          excluded += keysOf(share.folderId)
+          // the locked notes left out of the file follow the personal sync, encrypted
+          val private = sync(store, share, personal, vaultReady)
+          excluded += keysOf(share.folderId) - private.map { shareKey(SyncKind.NOTE, it) }.toSet()
         } catch (error: SharedKeyPending) {
           // encrypted, and no key here yet: this phone asks for it once, another one sends it
           excluded += keysOf(share.folderId)
@@ -118,7 +130,9 @@ class SharedFolders
         context.getString(R.string.share_nested)
       }
       val root = requireNotNull(folderDao.get(folderId))
-      val (localFolders, localNotes) = itemsOf(folderId)
+      // a locked note does not enter a readable file: it stays this person's own
+      val (localFolders, allNotes) = itemsOf(folderId)
+      val localNotes = allNotes.filterNot { it.locked }
       val payload = payloadOf(folderId, localFolders.map { it.toPayload() }, localNotes.map { it.toPayload() })
       val fileId =
         store.create(
@@ -149,7 +163,7 @@ class SharedFolders
       if (prefs.shares.none { it.fileId == fileId }) {
         val share = Share(payload.rootId, fileId, owner = false)
         prefs.putShare(share)
-        sync(store, share)
+        sync(store, share, personal = emptyMap(), vaultReady = false)
       }
       return folderDao.get(payload.rootId)?.name.orEmpty()
     }
@@ -166,8 +180,12 @@ class SharedFolders
     /** A guest leaves: the folder is removed from this phone only. */
     suspend fun leave(share: Share) {
       val (folders, notes) = itemsOf(share.folderId)
+      // what never went in the shared file (a locked note, a text written in "lecture seule") is this person's own
+      val shared = prefs.knownItems(share.fileId)
+      val (theirs, mine) = notes.partition { shareKey(SyncKind.NOTE, it.id) in shared && it.dirty.not() }
       prefs.removeShare(share)
-      notes.forEach { noteDao.delete(it.id) }
+      mine.mapNotNull { it.folderId }.distinct().forEach { noteDao.leaveFolder(it, System.currentTimeMillis()) }
+      theirs.forEach { noteDao.delete(it.id) }
       folders.forEach { folderDao.delete(it.id) }
     }
 
@@ -182,18 +200,25 @@ class SharedFolders
     private suspend fun sync(
       store: RemoteStore,
       share: Share,
-    ) {
+      personal: Map<String, Long>,
+      vaultReady: Boolean,
+    ): Set<String> {
       repeat(ATTEMPTS) {
-        if (trySync(store, share)) return
+        trySync(store, share, personal, vaultReady)?.let { return it }
       }
       throw IOException("Shared folder busy")
     }
 
-    /** One pass; false when someone else wrote the file meanwhile, so it must start over. */
+    /**
+     * One pass; null when someone else wrote the file meanwhile, so it must start over. Otherwise
+     * the notes of the folder that the personal sync takes care of.
+     */
     private suspend fun trySync(
       store: RemoteStore,
       share: Share,
-    ): Boolean {
+      personal: Map<String, Long>,
+      vaultReady: Boolean,
+    ): Set<String>? {
       val version = store.version(share.fileId)
       val opened = read(store, share.fileId)
       var payload = opened.payload
@@ -201,18 +226,40 @@ class SharedFolders
       val purged = prefs.pendingRemoteDeletes
 
       var remote = recordsOf(payload, share.fileId)
-      var (folders, notes) = itemsOf(share.folderId)
+      val (folders, allNotes) = itemsOf(share.folderId)
+      val inFile = payload.notes.associate { it.id to it.updatedAt }
+      // locked on another phone of this account: its later version is in the personal Drive
+      val moved =
+        allNotes
+          .filter { note ->
+            val there = personal[note.id] ?: return@filter false
+            val shared = inFile[note.id]
+            if (shared != null) there > shared else shareKey(SyncKind.NOTE, note.id) in known || there > note.updatedAt
+          }.map { it.id }
+      val private = privateNotes(share, opened, allNotes, personal.keys) + moved
+      // first the encrypted copy in the personal Drive, then out of the shared file
+      val dates = allNotes.associate { it.id to it.updatedAt }
+      val leaving =
+        if (vaultReady) private.filter { it in inFile && (personal[it] ?: 0L) < dates.getValue(it) }.toSet() else emptySet()
+      if (leaving.isNotEmpty()) prefs.sharedPending = true
+      val notes = allNotes.filterNot { it.id in private }
       var local = localRecords(folders, notes)
       val inside = local.map { shareKey(it.kind, it.id) }.toSet()
       val elsewhere =
         (folderDao.getAll().map { shareKey(SyncKind.FOLDER, it.id) } + noteDao.getAll().map { shareKey(SyncKind.NOTE, it.id) })
           .toSet() - inside
 
-      val removals = planShareRemovals(local, remote, known, elsewhere, purged)
+      val staying = leaving.map { shareKey(SyncKind.NOTE, it) }.toSet()
+      val removals = planShareRemovals(local, remote, known, elsewhere - staying, purged)
       removals.trashLocally.forEach { trash(it) }
+      // a last change by someone else, in a note this person takes back
+      for (note in payload.notes) {
+        val mine = allNotes.firstOrNull { it.id == note.id && it.id in private } ?: continue
+        if (shareKey(SyncKind.NOTE, note.id) in removals.dropFromFile && note.body != mine.body) repository.keepVersion(note.toEntity())
+      }
       val gone = removals.trashLocally.map { shareKey(it.kind, it.id) }.toSet()
       local = local.filterNot { shareKey(it.kind, it.id) in gone }
-      remote = remote.filterNot { shareKey(it.kind, it.id) in removals.dropFromFile }
+      remote = remote.filterNot { shareKey(it.kind, it.id) in removals.dropFromFile || (it.kind == SyncKind.NOTE && it.id in private) }
       payload =
         payload.copy(
           folders = payload.folders.filterNot { shareKey(SyncKind.FOLDER, it.id) in removals.dropFromFile },
@@ -274,7 +321,7 @@ class SharedFolders
         }
       }
       if (changed && canEdit) {
-        if (store.version(share.fileId) != version) return false
+        if (store.version(share.fileId) != version) return null
         val text = adapter.toJson(result)
         val content =
           if (sealed == null) {
@@ -291,7 +338,30 @@ class SharedFolders
         }
       }
       remember(share, if (canEdit) result else payload)
-      return true
+      return private
+    }
+
+    /**
+     * The locked notes that must not be in the shared file, readable by Google: everyone's own
+     * lock takes the note out of a folder that is not encrypted. One already locked in the file
+     * by an earlier version is taken out by the owner of the folder only.
+     */
+    private fun privateNotes(
+      share: Share,
+      opened: Opened,
+      notes: List<NoteEntity>,
+      personal: Set<String>,
+    ): Set<String> {
+      if (opened.sealed != null) return emptySet()
+      val inFile = opened.payload.notes.associateBy { it.id }
+      return notes
+        .filter { note ->
+          val shared = inFile[note.id]
+          // unlocked since on another phone of this account, which put it back in the shared file
+          val back = shared != null && shared.locked.not() && note.dirty.not() && shared.updatedAt > note.updatedAt && note.id !in personal
+          note.locked && back.not() && (share.owner || shared?.locked != true)
+        }.map { it.id }
+        .toSet()
     }
 
     private suspend fun read(
@@ -372,7 +442,14 @@ class SharedFolders
         if (opened.sealed != null) return
         val key = SharedCrypto.newFolderKey()
         val pair = deviceKeys.keyPair()
-        val me = SharedMember(deviceKeys.deviceId, email, SharedCrypto.encode(pair.publicKey), SharedCrypto.wrapFor(pair.publicKey, key), 1)
+        val me =
+          SharedMember(
+            deviceKeys.deviceId,
+            email,
+            SharedCrypto.encode(pair.publicKey),
+            requireNotNull(SharedCrypto.wrapFor(pair.publicKey, key)),
+            1,
+          )
         val file =
           SharedSealedFile(
             rootId = share.folderId,
@@ -464,11 +541,11 @@ class SharedFolders
       val now = System.currentTimeMillis()
       if (record.kind == SyncKind.FOLDER) {
         folderDao.get(record.id)?.let {
-          folderDao.upsert(it.copy(parentId = null, deletedAt = now, updatedAt = now, dirty = true))
+          folderDao.upsert(it.copy(parentId = null, deletedAt = now, updatedAt = maxOf(now, it.updatedAt + 1), dirty = true))
         }
       } else {
         noteDao.get(record.id)?.let {
-          noteDao.upsert(it.copy(folderId = null, deletedAt = now, updatedAt = now, dirty = true))
+          noteDao.upsert(it.copy(folderId = null, deletedAt = now, updatedAt = maxOf(now, it.updatedAt + 1), dirty = true))
         }
       }
     }

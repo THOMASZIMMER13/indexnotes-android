@@ -50,4 +50,15 @@ class SharedSealedTest {
     assertEquals(2, result[0].keyVersion)
     assertArrayEquals(newKey, SharedCrypto.unwrap(thomas, requireNotNull(result[0].wrapped)))
   }
+
+  @Test
+  fun `an invalid public key does not keep the others from receiving theirs`() {
+    // 32 zero bytes: accepted as a key, refused by the exchange
+    val broken = SharedMember("b1", "marine@example.com", SharedCrypto.encode(ByteArray(SharedCrypto.KEY_BYTES)))
+    val result = wrapWaiting(listOf(broken, member("m1", "marine@example.com", marine)), key, 1, setOf("marine@example.com"))
+
+    assertNull(result[0].wrapped)
+    assertArrayEquals(key, SharedCrypto.unwrap(marine, requireNotNull(result[1].wrapped)))
+    assertNull(rotateMembers(listOf(broken.copy(wrapped = "x", keyVersion = 1)), "autre@example.com", key, 2)[0].wrapped)
+  }
 }

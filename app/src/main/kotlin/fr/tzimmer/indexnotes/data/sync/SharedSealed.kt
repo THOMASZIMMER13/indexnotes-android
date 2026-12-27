@@ -46,7 +46,9 @@ fun wrapWaiting(
   members.map { member ->
     if (member.waiting(keyVersion).not() || member.email.lowercase() !in allowed) return@map member
     val publicKey = SharedCrypto.decode(member.publicKey)?.takeIf { it.size == SharedCrypto.KEY_BYTES } ?: return@map member
-    member.copy(wrapped = SharedCrypto.wrapFor(publicKey, key), keyVersion = keyVersion)
+    // a key that no real device can have: this entry waits, the others are served
+    val wrapped = SharedCrypto.wrapFor(publicKey, key) ?: return@map member
+    member.copy(wrapped = wrapped, keyVersion = keyVersion)
   }
 
 /**
@@ -64,9 +66,6 @@ fun rotateMembers(
     .map { member ->
       val publicKey = SharedCrypto.decode(member.publicKey)?.takeIf { it.size == SharedCrypto.KEY_BYTES }
       // a device never accepted (no key yet) stays waiting: it gets the key only once allowed
-      if (member.wrapped == null || publicKey == null) {
-        member.copy(wrapped = null)
-      } else {
-        member.copy(wrapped = SharedCrypto.wrapFor(publicKey, newKey), keyVersion = newVersion)
-      }
+      val wrapped = if (member.wrapped == null || publicKey == null) null else SharedCrypto.wrapFor(publicKey, newKey)
+      if (wrapped == null) member.copy(wrapped = null) else member.copy(wrapped = wrapped, keyVersion = newVersion)
     }

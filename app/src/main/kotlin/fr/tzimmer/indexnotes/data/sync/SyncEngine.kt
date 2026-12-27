@@ -106,7 +106,8 @@ class SyncEngine
       waitingLocked = 0
       syncVault(store, root, files)
       // shared folders first: their items are then left out of the personal sync
-      val shared = sharedFolders.syncAll(store, files)
+      prefs.sharedPending = false
+      val shared = sharedFolders.syncAll(store, files, vault.hasKey())
       val now = clock()
 
       val erased = applyPurges(store, root, files, shared, now)
@@ -589,6 +590,7 @@ class SyncEngine
      */
     private suspend fun nothingToDo(store: SyncStore): Boolean {
       val token = prefs.changesToken ?: return false
+      if (prefs.sharedPending) return false
       if (prefs.pendingPurges.isNotEmpty() || vault.wrappedToUpload() != null) return false
       if (folderDao.getAll().any { it.dirty } || noteDao.getAll().any { it.dirty }) return false
       if (attachmentDao.getAll().any { it.remoteId == null || it.deletedAt != null }) return false

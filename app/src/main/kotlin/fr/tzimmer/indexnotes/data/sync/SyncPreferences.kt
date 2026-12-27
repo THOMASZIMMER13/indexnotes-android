@@ -98,6 +98,11 @@ class SyncPreferences
       get() = prefs.getBoolean(KEY_FORMAT_2, false)
       set(value) = prefs.edit { putBoolean(KEY_FORMAT_2, value) }
 
+    /** A note is on its way out of a shared folder: the next sync reads everything. */
+    var sharedPending: Boolean
+      get() = prefs.getBoolean(KEY_SHARED_PENDING, false)
+      set(value) = prefs.edit { putBoolean(KEY_SHARED_PENDING, value) }
+
     /** The address of the Google account, written in encrypted shared folders. */
     var accountEmail: String?
       get() = prefs.getString(KEY_EMAIL, null)
@@ -160,6 +165,7 @@ class SyncPreferences
       const val KEY_ACCOUNT = "synced_account"
       const val KEY_CHECK_ACCOUNT = "check_account"
       const val KEY_CHANGES = "changes_token"
+      const val KEY_SHARED_PENDING = "shared_pending"
       const val KEY_FORMAT_2 = "write_format_2"
       const val KEY_BACKGROUND = "background_sync"
       const val KEY_BACKGROUND_ERROR = "background_error"

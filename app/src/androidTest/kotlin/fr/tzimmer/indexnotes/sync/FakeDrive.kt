@@ -156,3 +156,22 @@ class FakeDrive(
     const val ROOT = "root"
   }
 }
+
+/** Another person's Drive: their own files, and [sharedFile] that belongs to [owner]. */
+class GuestDrive(
+  private val owner: FakeDrive,
+  private val sharedFile: String,
+  private val own: FakeDrive = FakeDrive("marine@example.com"),
+) : SyncStore by own {
+  override suspend fun read(fileId: String) = if (fileId == sharedFile) owner.read(fileId) else own.read(fileId)
+
+  override suspend fun version(fileId: String) = if (fileId == sharedFile) owner.version(fileId) else own.version(fileId)
+
+  override suspend fun canEdit(fileId: String) = if (fileId == sharedFile) owner.canEdit(fileId) else own.canEdit(fileId)
+
+  override suspend fun write(
+    fileId: String,
+    properties: Map<String, String>,
+    content: String,
+  ) = if (fileId == sharedFile) owner.write(fileId, properties, content) else own.write(fileId, properties, content)
+}

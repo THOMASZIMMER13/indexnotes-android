@@ -84,6 +84,9 @@ class NoteVault
       return true
     }
 
+    /** [code] is this phone's recovery code: it stands in for the fingerprint when the phone has no screen lock. */
+    fun isRecoveryCode(code: String): Boolean = prefs.getString(KEY_WRAPPED, null)?.let { VaultCrypto.unwrap(it, code) } != null
+
     /** The recovery code, to show it again (after the fingerprint). */
     @Synchronized
     fun recoveryCode(): String? = prefs.getString(KEY_SEALED_CODE, null)?.let { runCatching { String(box.open(it)) }.getOrNull() }

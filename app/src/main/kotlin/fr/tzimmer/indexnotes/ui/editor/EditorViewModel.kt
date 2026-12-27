@@ -20,6 +20,7 @@ import fr.tzimmer.indexnotes.domain.folderTree
 import fr.tzimmer.indexnotes.domain.folderWithDescendants
 import fr.tzimmer.indexnotes.domain.tagCounts
 import fr.tzimmer.indexnotes.domain.toggleChecklistItem
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -84,6 +86,12 @@ class EditorViewModel
     val readOnly: StateFlow<Boolean> =
       combine(syncPreferences.sharesFlow, repository.folders, _folderId) { shares, folders, folderId ->
         folderId != null && shares.any { it.readOnly && folderId in folderWithDescendants(it.folderId, folders) }
+      }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), false)
+
+    /** The note is in a shared folder that is not encrypted: locking it takes it out of the sharing. */
+    val inReadableShare: StateFlow<Boolean> =
+      combine(syncPreferences.sharesFlow, repository.folders, _folderId) { shares, folders, folderId ->
+        folderId != null && shares.any { it.sealed.not() && folderId in folderWithDescendants(it.folderId, folders) }
       }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), false)
 
     /** Every note, for the links ("[[Titre]]") and the notes that mention this one. */
@@ -177,9 +185,15 @@ class EditorViewModel
         // modifiée ailleurs (synchronisation) pendant que l'éditeur est ouvert : si rien n'est en
         // cours de frappe, l'éditeur affiche la nouvelle version ; sinon l'enregistrement suivant
         // gardera l'autre version en copie « (conflit) »
+        var before = note
         repository.observeNote(noteId).collect { current ->
           // a reminder that rang, or was changed on another device
           if (current != null) _reminderAt.value = current.reminderAt
+          // locked, pinned or moved on another device while it is open here
+          if (current != null && current.locked != before?.locked) _locked.value = current.locked
+          if (current != null && current.pinned != before?.pinned) _pinned.value = current.pinned
+          if (current != null && current.folderId != before?.folderId) _folderId.value = current.folderId
+          before = current ?: before
           val content = current?.let { NoteContent(it.title, it.body) } ?: return@collect
           if (content == base || _saved.value.not()) return@collect
           base = content
@@ -275,6 +289,18 @@ class EditorViewModel
     /** L'empreinte a été reconnue : le texte s'affiche pour cette ouverture. */
     fun unlock() {
       _unlocked.value = true
+    }
+
+    /** The recovery code instead of the fingerprint, on a phone without a screen lock. */
+    fun unlockWithCode(
+      code: String,
+      onDone: (Boolean) -> Unit,
+    ) {
+      viewModelScope.launch {
+        val ok = withContext(Dispatchers.Default) { vault.isRecoveryCode(code) }
+        if (ok) unlock()
+        onDone(ok)
+      }
     }
 
     /** Verrouille la note (elle reste ouverte jusqu'à la sortie de l'éditeur) ou retire le verrou. */

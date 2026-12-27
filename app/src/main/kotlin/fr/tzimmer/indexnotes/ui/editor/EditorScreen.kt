@@ -3,8 +3,6 @@ package fr.tzimmer.indexnotes.ui.editor
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
-import android.view.WindowManager
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -55,7 +53,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -107,7 +104,9 @@ import fr.tzimmer.indexnotes.domain.toggleHeading
 import fr.tzimmer.indexnotes.domain.wordCount
 import fr.tzimmer.indexnotes.ui.common.ConfirmDialog
 import fr.tzimmer.indexnotes.ui.common.FolderPickerDialog
+import fr.tzimmer.indexnotes.ui.common.NoScreenLockDialog
 import fr.tzimmer.indexnotes.ui.common.ReminderDialog
+import fr.tzimmer.indexnotes.ui.common.SecureWindow
 import fr.tzimmer.indexnotes.ui.common.TagPickerDialog
 import fr.tzimmer.indexnotes.ui.common.TextInputDialog
 import fr.tzimmer.indexnotes.ui.common.authenticate
@@ -166,17 +165,16 @@ fun EditorScreen(
   // verrouillée et pas encore ouverte : rien du texte n'est affiché
   val hidden = locked && unlocked.not()
   // a locked note: no screenshots, and hidden in the list of recent apps
-  val window = LocalActivity.current?.window
-  DisposableEffect(locked, window) {
-    if (locked) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-    onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
-  }
+  SecureWindow(locked)
+  var noScreenLock by remember { mutableStateOf(false) }
+  var typingCode by remember { mutableStateOf(false) }
   val announce = rememberAnnouncer()
   val resources = LocalResources.current
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val allNotes by viewModel.allNotes.collectAsStateWithLifecycle()
   val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()
+  val inReadableShare by viewModel.inReadableShare.collectAsStateWithLifecycle()
   var linking by remember { mutableStateOf(false) }
   val untitledNote = stringResource(R.string.untitled_note)
 
@@ -259,6 +257,37 @@ fun EditorScreen(
       writeExport(uri, toPlainText(viewModel.current(), untitled))
     }
 
+  if (noScreenLock) {
+    NoScreenLockDialog(
+      onUseCode =
+        if (viewModel.encryptionReady()) {
+          {
+            noScreenLock = false
+            typingCode = true
+          }
+        } else {
+          null
+        },
+      onDismiss = { noScreenLock = false },
+    )
+  }
+  if (typingCode) {
+    TextInputDialog(
+      title = stringResource(R.string.vault_enter_code),
+      label = stringResource(R.string.vault_code_title),
+      initial = "",
+      confirmLabel = stringResource(R.string.action_ok),
+      onConfirm = { code ->
+        typingCode = false
+        announce(resources.getString(R.string.vault_checking))
+        viewModel.unlockWithCode(code) { ok ->
+          announce(resources.getString(if (ok) R.string.note_unlocked else R.string.vault_wrong_code))
+        }
+      },
+      onDismiss = { typingCode = false },
+    )
+  }
+
   Scaffold(
     modifier = Modifier.semantics { paneTitle = screenTitle },
     topBar = {
@@ -289,6 +318,7 @@ fun EditorScreen(
                   announce(
                     when {
                       locked -> resources.getString(R.string.note_lock_removed)
+                      inReadableShare -> resources.getString(R.string.note_locked_shared)
                       viewModel.encryptionReady() -> resources.getString(R.string.note_locked_encrypted)
                       else -> resources.getString(R.string.note_locked_local)
                     },
@@ -401,6 +431,7 @@ fun EditorScreen(
                 announce(resources.getString(R.string.note_unlocked))
               },
               onFailure = { message -> announce(message) },
+              onNoScreenLock = { noScreenLock = true },
             )
           },
         ) { Text(stringResource(R.string.action_unlock)) }

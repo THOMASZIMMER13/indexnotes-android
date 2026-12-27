@@ -38,6 +38,7 @@ import fr.tzimmer.indexnotes.R
 import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.domain.Note
 import fr.tzimmer.indexnotes.domain.displayTitle
+import fr.tzimmer.indexnotes.domain.isReadableShare
 import fr.tzimmer.indexnotes.domain.matches
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
 import fr.tzimmer.indexnotes.ui.navigation.LaunchAction
@@ -87,7 +88,7 @@ class ShareViewModel
     /** The text received: the shared text, or the content of the shared text file. */
     suspend fun textOf(share: LaunchAction.Share): String =
       withContext(Dispatchers.IO) {
-        share.text ?: share.stream?.let { uri ->
+        share.text ?: share.stream?.takeIf { isReadableShare(it.scheme, it.authority, context.packageName) }?.let { uri ->
           runCatching {
             context.contentResolver.openInputStream(uri)?.use { input ->
               val out = ByteArrayOutputStream()

@@ -262,6 +262,7 @@
     <string name="reminder_done_silent">Rappel défini : %1$s. Les notifications d\'IndexNotes sont désactivées : il ne s\'affichera pas.</string>
     <string name="reminder_channel">Rappels</string>
     <string name="reminder_notification_title">Rappel : %1$s</string>
+    <string name="reminder_locked_note">note verrouillée</string>
     <string name="reminder_notification_text">Touchez pour ouvrir la note</string>
     <string name="action_next">Suivant</string>
     <string name="search_filters">Filtres de recherche</string>
@@ -310,6 +311,12 @@
     <string name="vault_wrong_code">Code incorrect</string>
     <string name="note_locked_encrypted">Note verrouillée. Son texte sera chiffré sur Google Drive.</string>
     <string name="note_locked_local">Note verrouillée. Elle reste sur ce téléphone tant que le chiffrement n\'est pas configuré dans Réglages.</string>
+    <string name="note_locked_shared">Note verrouillée. Elle quitte le dossier partagé, qui n\'est pas chiffré : les autres personnes ne la verront plus.</string>
+    <string name="no_screen_lock_title">Aucun verrouillage d\'écran</string>
+    <string name="no_screen_lock_text">Ce téléphone n\'a plus d\'empreinte ni de code. Configurez un verrouillage d\'écran dans les réglages d\'Android, puis rouvrez la note : rien n\'est perdu.</string>
+    <string name="no_screen_lock_text_code">Ce téléphone n\'a plus d\'empreinte ni de code. Configurez un verrouillage d\'écran dans les réglages d\'Android, ou ouvrez la note avec votre code de récupération.</string>
+    <string name="no_screen_lock_settings">Réglages d\'Android</string>
+    <string name="no_screen_lock_use_code">Code de récupération</string>
     <plurals name="vault_waiting">
         <item quantity="one">%d note verrouillée attend le chiffrement</item>
         <item quantity="many">%d notes verrouillées attendent le chiffrement</item>
@@ -344,6 +351,13 @@
     <string name="auto_backup_last">Dernière sauvegarde : %1$s</string>
     <string name="auto_backup_never">Aucune sauvegarde automatique pour l\'instant</string>
     <string name="auto_backup_error">Sauvegarde impossible : %1$s</string>
+    <string name="auto_backup_protected">Protégée par un mot de passe</string>
+    <string name="auto_backup_readable">Sans mot de passe : lisible par qui obtient le fichier, notes verrouillées comprises</string>
+    <string name="auto_backup_password_set">Protéger par un mot de passe</string>
+    <string name="auto_backup_password_change">Changer ou retirer le mot de passe</string>
+    <string name="auto_backup_password_done">Les prochaines sauvegardes seront chiffrées avec ce mot de passe</string>
+    <string name="auto_backup_password_removed">Les prochaines sauvegardes ne seront pas chiffrées</string>
+    <string name="auto_backup_password_lost">le mot de passe n\'est plus lisible sur ce téléphone, redéfinissez-le dans Réglages</string>
     <string name="auto_backup_pick">Choisir le dossier de sauvegarde</string>
     <string name="auto_backup_change">Changer de dossier</string>
     <string name="auto_backup_folder_set">Dossier choisi : la sauvegarde hebdomadaire est activée</string>
