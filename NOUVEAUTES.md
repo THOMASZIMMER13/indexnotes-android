@@ -2,6 +2,10 @@
 
 Chaque version publiée a sa partie, lue dans l'app avant d'installer la mise à jour. Une ligne par nouveauté.
 
+## 0.3.1
+
+- Le bouton de mise à jour apparaît bien en haut de l'accueil. Dans la version 0.3.0, il fallait passer par les réglages.
+
 ## 0.3.0
 
 - L'application se met à jour elle-même : elle cherche une nouvelle version chaque jour, montre ce qui change, puis Android demande de confirmer.

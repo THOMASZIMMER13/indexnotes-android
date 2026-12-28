@@ -329,142 +329,145 @@ fun HomeScreen(
       )
     },
   ) { padding ->
-    LazyColumn(
-      modifier =
-        Modifier
-          .fillMaxSize()
-          .padding(padding)
-          .semantics { traversalIndex = 0f },
-    ) {
-      val found = results
-      if (found != null) {
-        if (tags.isNotEmpty()) {
-          item(key = "tag_chips_search") {
-            TagChips(tags = tags, selected = filters.tag, onToggle = onTag, modifier = Modifier.padding(top = 8.dp))
+    Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+      // not in the list: its first item, empty until an update is found, would be scrolled past
+      // and never shown
+      if (results == null) UpdateCard()
+      LazyColumn(
+        modifier =
+          Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .semantics { traversalIndex = 0f },
+      ) {
+        val found = results
+        if (found != null) {
+          if (tags.isNotEmpty()) {
+            item(key = "tag_chips_search") {
+              TagChips(tags = tags, selected = filters.tag, onToggle = onTag, modifier = Modifier.padding(top = 8.dp))
+            }
+          }
+          item(key = "search_count") {
+            Text(
+              text =
+                if (found.isEmpty()) {
+                  stringResource(R.string.search_none)
+                } else {
+                  pluralStringResource(R.plurals.search_results, found.size, found.size)
+                },
+              style = MaterialTheme.typography.titleSmall,
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .padding(16.dp)
+                  // typed words: the count is read as it changes (a tag says it on its own)
+                  .semantics { if (query.isNotBlank()) liveRegion = LiveRegionMode.Polite },
+            )
+          }
+          items(found, key = { it.id }) { note ->
+            val pinLabel = stringResource(if (note.pinned) R.string.action_unpin else R.string.action_pin)
+            val deleteLabel = stringResource(R.string.action_delete)
+            NoteRow(
+              note = note,
+              onOpen = { onOpenNote(note.id) },
+              match = snippets[note.id],
+              actions =
+                listOf(
+                  CustomAccessibilityAction(pinLabel) {
+                    viewModel.setPinned(note.id, note.pinned.not())
+                    announce(resources.getString(if (note.pinned) R.string.note_unpinned else R.string.note_pinned))
+                    true
+                  },
+                  CustomAccessibilityAction(deleteLabel) {
+                    dialog = HomeDialog.DeleteNote(note.id)
+                    true
+                  },
+                ),
+            )
+          }
+          return@LazyColumn
+        }
+
+        item(key = "all_notes") {
+          NavigationRow(
+            icon = { Icon(Icons.AutoMirrored.Filled.Notes, contentDescription = null) },
+            label = stringResource(R.string.all_notes),
+            count = pluralStringResource(R.plurals.note_count, totalNotes, totalNotes),
+            onClick = { onOpenFolder(null) },
+          )
+        }
+
+        item(key = "tasks") {
+          NavigationRow(
+            icon = { Icon(Icons.Filled.Checklist, contentDescription = null) },
+            label = stringResource(R.string.tasks_title),
+            count = pluralStringResource(R.plurals.tasks_open, openTasks, openTasks),
+            onClick = onOpenTasks,
+          )
+        }
+
+        item(key = "section_folders") { SectionHeader(stringResource(R.string.section_folders)) }
+        if (tree.isEmpty()) {
+          item(key = "folders_empty") {
+            Text(
+              stringResource(R.string.folders_empty),
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(16.dp),
+            )
           }
         }
-        item(key = "search_count") {
-          Text(
-            text =
-              if (found.isEmpty()) {
-                stringResource(R.string.search_none)
-              } else {
-                pluralStringResource(R.plurals.search_results, found.size, found.size)
-              },
-            style = MaterialTheme.typography.titleSmall,
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-                // typed words: the count is read as it changes (a tag says it on its own)
-                .semantics { if (query.isNotBlank()) liveRegion = LiveRegionMode.Polite },
+        items(tree, key = { it.folder.id }) { node ->
+          FolderRow(
+            node = node,
+            editMode = editMode,
+            onOpen = { onOpenFolder(node.folder.id) },
+            onRename = { dialog = HomeDialog.Rename(node) },
+            onNewSubfolder = { dialog = HomeDialog.NewFolder(parent = node) },
+            onMove = { dialog = HomeDialog.Move(node) },
+            onDelete = { dialog = HomeDialog.Delete(node) },
+            onShare = if (canShare) ({ dialog = HomeDialog.ShareFolder(node) }) else null,
           )
         }
-        items(found, key = { it.id }) { note ->
-          val pinLabel = stringResource(if (note.pinned) R.string.action_unpin else R.string.action_pin)
-          val deleteLabel = stringResource(R.string.action_delete)
-          NoteRow(
-            note = note,
-            onOpen = { onOpenNote(note.id) },
-            match = snippets[note.id],
-            actions =
-              listOf(
-                CustomAccessibilityAction(pinLabel) {
-                  viewModel.setPinned(note.id, note.pinned.not())
-                  announce(resources.getString(if (note.pinned) R.string.note_unpinned else R.string.note_pinned))
-                  true
-                },
-                CustomAccessibilityAction(deleteLabel) {
-                  dialog = HomeDialog.DeleteNote(note.id)
-                  true
-                },
-              ),
+
+        if (tags.isNotEmpty()) {
+          item(key = "section_tags") { SectionHeader(stringResource(R.string.section_tags)) }
+          item(key = "tag_chips") { TagChips(tags = tags, selected = filters.tag, onToggle = onTag) }
+        }
+
+        // comme dans Notes d'iOS : la corbeille, gardée 30 jours, après les dossiers
+        item(key = "trash") {
+          NavigationRow(
+            icon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+            label = stringResource(R.string.trash_title),
+            count = pluralStringResource(R.plurals.trash_count, trashCount, trashCount),
+            onClick = onOpenTrash,
           )
         }
-        return@LazyColumn
-      }
 
-      item(key = "update") { UpdateCard() }
-
-      item(key = "all_notes") {
-        NavigationRow(
-          icon = { Icon(Icons.AutoMirrored.Filled.Notes, contentDescription = null) },
-          label = stringResource(R.string.all_notes),
-          count = pluralStringResource(R.plurals.note_count, totalNotes, totalNotes),
-          onClick = { onOpenFolder(null) },
-        )
-      }
-
-      item(key = "tasks") {
-        NavigationRow(
-          icon = { Icon(Icons.Filled.Checklist, contentDescription = null) },
-          label = stringResource(R.string.tasks_title),
-          count = pluralStringResource(R.plurals.tasks_open, openTasks, openTasks),
-          onClick = onOpenTasks,
-        )
-      }
-
-      item(key = "section_folders") { SectionHeader(stringResource(R.string.section_folders)) }
-      if (tree.isEmpty()) {
-        item(key = "folders_empty") {
-          Text(
-            stringResource(R.string.folders_empty),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp),
+        item(key = "section_shared") {
+          SectionHeader(stringResource(if (canShare || shares.isNotEmpty()) R.string.section_shared else R.string.section_sync))
+        }
+        items(shares, key = { "share_" + it.fileId }) { share ->
+          val name = tree.firstOrNull { it.folder.id == share.folderId }?.folder?.name ?: return@items
+          SharedRow(
+            name = name,
+            owner = share.owner,
+            onOpen = { onOpenFolder(share.folderId) },
+            onSend = { sendInvitation(share.fileId) },
+            onEnd = { dialog = HomeDialog.EndShare(share, name) },
+            onManage = if (share.owner) ({ dialog = HomeDialog.ManageAccess(share, name) }) else null,
           )
         }
-      }
-      items(tree, key = { it.folder.id }) { node ->
-        FolderRow(
-          node = node,
-          editMode = editMode,
-          onOpen = { onOpenFolder(node.folder.id) },
-          onRename = { dialog = HomeDialog.Rename(node) },
-          onNewSubfolder = { dialog = HomeDialog.NewFolder(parent = node) },
-          onMove = { dialog = HomeDialog.Move(node) },
-          onDelete = { dialog = HomeDialog.Delete(node) },
-          onShare = if (canShare) ({ dialog = HomeDialog.ShareFolder(node) }) else null,
-        )
-      }
-
-      if (tags.isNotEmpty()) {
-        item(key = "section_tags") { SectionHeader(stringResource(R.string.section_tags)) }
-        item(key = "tag_chips") { TagChips(tags = tags, selected = filters.tag, onToggle = onTag) }
-      }
-
-      // comme dans Notes d'iOS : la corbeille, gardée 30 jours, après les dossiers
-      item(key = "trash") {
-        NavigationRow(
-          icon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
-          label = stringResource(R.string.trash_title),
-          count = pluralStringResource(R.plurals.trash_count, trashCount, trashCount),
-          onClick = onOpenTrash,
-        )
-      }
-
-      item(key = "section_shared") {
-        SectionHeader(stringResource(if (canShare || shares.isNotEmpty()) R.string.section_shared else R.string.section_sync))
-      }
-      items(shares, key = { "share_" + it.fileId }) { share ->
-        val name = tree.firstOrNull { it.folder.id == share.folderId }?.folder?.name ?: return@items
-        SharedRow(
-          name = name,
-          owner = share.owner,
-          onOpen = { onOpenFolder(share.folderId) },
-          onSend = { sendInvitation(share.fileId) },
-          onEnd = { dialog = HomeDialog.EndShare(share, name) },
-          onManage = if (share.owner) ({ dialog = HomeDialog.ManageAccess(share, name) }) else null,
-        )
-      }
-      if (canShare) {
-        item(key = "open_shared") {
-          TextButton(
-            onClick = { dialog = HomeDialog.OpenShared },
-            modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
-          ) { Text(stringResource(R.string.share_open)) }
+        if (canShare) {
+          item(key = "open_shared") {
+            TextButton(
+              onClick = { dialog = HomeDialog.OpenShared },
+              modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
+            ) { Text(stringResource(R.string.share_open)) }
+          }
         }
+        item(key = "drive_sync") { DriveSyncCard(onOpenLog = onOpenLog) }
       }
-      item(key = "drive_sync") { DriveSyncCard(onOpenLog = onOpenLog) }
     }
   }
 

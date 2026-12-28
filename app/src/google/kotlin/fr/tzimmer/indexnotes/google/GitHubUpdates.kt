@@ -150,7 +150,8 @@ class GitHubUpdates
         }
       } catch (error: IOException) {
         currentCoroutineContext().ensureActive()
-        // not a word about it when nobody asked: tried again in an hour
+        log.log("Recherche d'une mise à jour : ${error.message ?: error.javaClass.simpleName}")
+        // only in the journal when nobody asked: tried again in an hour
         prefs.edit { putLong(KEY_NEXT, clock() + HOUR_MS) }
         _state.value = if (asked) UpdateState.Failed(UpdateProblem.NETWORK, before.release) else before
       } finally {
