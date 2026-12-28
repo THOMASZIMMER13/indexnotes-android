@@ -20,10 +20,12 @@ android {
     applicationId = "fr.tzimmer.indexnotes"
     minSdk = 28
     targetSdk = 37
-    // the number of the CI run: each published version is above the one before
+    // the number of the CI run: each APK is above the one before. Its name is the version of
+    // gradle.properties, alone for a release (tag v…), with "essai" otherwise.
     val run = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+    val version = providers.gradleProperty("indexnotes.version").get()
     versionCode = 1 + run
-    versionName = "0.2.$run"
+    versionName = if (System.getenv("GITHUB_REF_TYPE") == "tag") version else "$version (essai $run)"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

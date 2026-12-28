@@ -6,8 +6,9 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import fr.tzimmer.indexnotes.data.attachments.ImageText
 import fr.tzimmer.indexnotes.data.sync.GoogleAccess
+import fr.tzimmer.indexnotes.data.update.AppUpdates
 
-/** The "libre" version: nothing from Google, the sync goes through WebDAV. */
+/** The "libre" version: nothing from Google, the sync goes through WebDAV, and the store updates the app. */
 @Module
 @InstallIn(SingletonComponent::class)
 interface GoogleModule {
@@ -16,4 +17,7 @@ interface GoogleModule {
 
   @Binds
   fun imageText(reader: NoImageText): ImageText
+
+  @Binds
+  fun updates(updates: StoreUpdates): AppUpdates
 }

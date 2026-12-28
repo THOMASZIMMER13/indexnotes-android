@@ -170,7 +170,7 @@ class FakeDrive(
 class GuestDrive(
   private val owner: FakeDrive,
   private val sharedFile: String,
-  private val own: FakeDrive = FakeDrive("marine@example.com"),
+  private val own: FakeDrive = FakeDrive("camille@example.com"),
 ) : SyncStore by own {
   override suspend fun read(fileId: String) = if (fileId == sharedFile) owner.read(fileId) else own.read(fileId)
 

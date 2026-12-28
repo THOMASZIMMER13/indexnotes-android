@@ -80,6 +80,7 @@ import fr.tzimmer.indexnotes.ui.common.TextInputDialog
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
 import fr.tzimmer.indexnotes.ui.common.resultCountText
 import fr.tzimmer.indexnotes.ui.sync.DriveSyncCard
+import fr.tzimmer.indexnotes.ui.update.UpdateCard
 
 /** Ce que l'écran demande à l'utilisateur : nom d'un dossier, confirmation, destination. */
 private sealed interface HomeDialog {
@@ -382,6 +383,8 @@ fun HomeScreen(
         }
         return@LazyColumn
       }
+
+      item(key = "update") { UpdateCard() }
 
       item(key = "all_notes") {
         NavigationRow(

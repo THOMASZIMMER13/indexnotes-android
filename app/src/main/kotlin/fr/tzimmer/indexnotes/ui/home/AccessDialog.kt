@@ -49,7 +49,7 @@ private fun roleLabel(role: String?): String =
 
 /**
  * "Gérer les accès": the people who can open a shared folder, each read as one element
- * ("Marine, marine@gmail.com, peut modifier") followed by its "Retirer l'accès" button.
+ * ("Camille, camille@example.com, peut modifier") followed by its "Retirer l'accès" button.
  */
 @Composable
 fun AccessDialog(

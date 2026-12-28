@@ -622,4 +622,40 @@
     <string name="whisper_deleted">%1$s supprimé</string>
     <string name="whisper_chosen">%1$s utilisé pour transcrire</string>
     <string name="whisper_mobile_data">Télécharger aussi sur les données mobiles</string>
+
+    <!-- la mise à jour de l'app -->
+    <string name="update_section">Version de l\'application</string>
+    <string name="update_version">Version %1$s</string>
+    <string name="update_check">Rechercher une mise à jour</string>
+    <string name="update_checking">Recherche en cours</string>
+    <string name="update_none">IndexNotes est à jour</string>
+    <string name="update_available">La version %1$s est disponible</string>
+    <string name="update_available_home">La version %1$s d\'IndexNotes est disponible, en haut de l\'accueil</string>
+    <string name="update_see">Voir la version %1$s</string>
+    <string name="update_card">Mise à jour disponible, version %1$s</string>
+    <string name="update_automatic">Rechercher chaque jour</string>
+    <string name="update_automatic_detail">À l\'ouverture de l\'application, une fois par jour au plus, sur GitHub. Rien sur vous ni sur vos notes n\'est envoyé.</string>
+    <string name="update_automatic_on">Recherche des mises à jour activée</string>
+    <string name="update_automatic_off">Recherche des mises à jour désactivée</string>
+    <string name="update_new">Nouveautés</string>
+    <string name="update_size">Téléchargement de %1$s. Vos notes sont gardées. Android vous demandera de confirmer.</string>
+    <string name="update_install">Installer</string>
+    <string name="update_later">Plus tard</string>
+    <string name="update_put_off">La mise à jour reste disponible dans les réglages</string>
+    <string name="update_allow_title">Autoriser l\'installation</string>
+    <string name="update_allow_text">Android demande votre accord pour qu\'IndexNotes installe ses mises à jour. Dans l\'écran qui va s\'ouvrir, activez l\'autorisation pour IndexNotes, puis revenez en arrière. Si l\'installation ne reprend pas toute seule, ouvrez de nouveau la mise à jour.</string>
+    <string name="update_allow_open">Ouvrir les réglages</string>
+    <string name="update_not_allowed">Installation non autorisée</string>
+    <string name="update_downloading">Téléchargement de la mise à jour, %1$d %%</string>
+    <string name="update_installing">Mise à jour vérifiée. Confirmez l\'installation dans la fenêtre d\'Android</string>
+    <string name="update_cancel">Annuler le téléchargement</string>
+    <string name="update_cancelled">Mise à jour annulée</string>
+    <string name="update_done">IndexNotes est passé à la version %1$s</string>
+    <string name="update_error_network">Impossible de joindre GitHub. Vérifiez la connexion, puis réessayez</string>
+    <string name="update_error_nothing">Aucune version n\'est publiée pour l\'instant</string>
+    <string name="update_error_space">Pas assez de place sur le téléphone pour la mise à jour</string>
+    <string name="update_error_damaged">Le fichier reçu n\'est pas celui annoncé : il a été supprimé. Réessayez</string>
+    <string name="update_error_not_ours">Le fichier reçu n\'est pas signé par l\'auteur d\'IndexNotes : il a été supprimé</string>
+    <string name="update_error_not_newer">Cette version n\'est pas plus récente que celle installée</string>
+    <string name="update_error_refused">Android a refusé l\'installation</string>
 </resources>

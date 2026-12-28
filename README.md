@@ -23,6 +23,7 @@ IndexNotes est une application Android de prise de notes organisées en **dossie
 - **Dictée vocale** en français, ajoutée à la fin de la note.
 - **Partage** du texte et **export Markdown** d'une note.
 - **Verrouillage** d'une note par empreinte, visage ou code du téléphone : ni son texte ni un extrait ne s'affichent avant.
+- **Mise à jour depuis l'app** (version google) : une recherche par jour au plus, à l'ouverture, désactivable. Elle demande à GitHub la dernière version publiée, sans rien envoyer sur l'utilisateur. L'APK reçu doit avoir l'empreinte annoncée, la signature de l'app installée et un numéro plus grand ; Android demande ensuite de confirmer.
 - **Journal lisible** dans l'app (Dossiers partagés, puis « Voir le journal ») : synchronisations et erreurs, sans jeton ni contenu de note.
 
 ### Accessibilité
@@ -35,9 +36,6 @@ IndexNotes est une application Android de prise de notes organisées en **dossie
 - **Chiffrement** des notes verrouillées avant leur envoi sur Drive, avec un code de récupération.
 - **Pièces jointes et notes vocales** (écran éteint compris), texte des photos lu sur le téléphone, transcription sur le téléphone avec Whisper ou avec votre clé Gemini.
 - **Sauvegardes** complètes en ZIP (notes, pièces jointes, versions), chiffrées par mot de passe, à la demande ou chaque semaine.
-
-### À venir
-- **Mise à jour depuis l'app**, quand le dépôt sera public (un dépôt privé exigerait un jeton GitHub dans l'APK).
 
 > Une note verrouillée n'est lisible sur Google Drive par personne, une fois le chiffrement configuré ; sinon elle reste sur le téléphone.
 
@@ -75,6 +73,14 @@ Les tests de synchronisation (`app/src/androidTest/…/sync`) font vivre plusieu
 
 Chaque push lance la vérification du format Kotlin, les tests unitaires et Android Lint, puis construit l'APK.
 
+## Publier une version
+
+1. Écrire la partie `## <version>` de `NOUVEAUTES.md` ; la version est celle de `gradle.properties` (`indexnotes.version`).
+2. Une fois `main` vérifié par la CI : `git tag v<version>` puis `git push origin v<version>`. La CI construit les deux APK et publie la release, que l'app propose ensuite comme mise à jour.
+3. Augmenter `indexnotes.version` pour la suite.
+
+Chaque push sur `main` met aussi à jour `indexnotes-latest`, une version d'essai que l'app ne propose jamais.
+
 ## Licence
 
-Tous droits réservés, © 2026 Thomas Zimmer, tant que le projet est privé.
+© 2026 Thomas Zimmer. IndexNotes est un logiciel libre : il peut être redistribué et modifié selon les termes de la licence publique générale GNU, version 3 ([LICENSE](LICENSE)). Il est fourni sans aucune garantie.

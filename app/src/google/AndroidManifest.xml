@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- the app updates itself; Android asks the user each time -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <application>
         <activity android:name="fr.tzimmer.indexnotes.MainActivity" android:exported="true">
             <!-- return from the Google picker page: indexnotes://partage?file=<id> -->
@@ -10,5 +13,8 @@
                 <data android:scheme="indexnotes" android:host="partage" />
             </intent-filter>
         </activity>
+        <receiver
+            android:name="fr.tzimmer.indexnotes.google.UpdateReceiver"
+            android:exported="false" />
     </application>
 </manifest>

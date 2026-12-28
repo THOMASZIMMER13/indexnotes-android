@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test
 
 class SharedSealedTest {
   private val thomas = SharedCrypto.newKeyPair()
-  private val marine = SharedCrypto.newKeyPair()
+  private val camille = SharedCrypto.newKeyPair()
   private val stranger = SharedCrypto.newKeyPair()
   private val key = SharedCrypto.newFolderKey()
 
@@ -23,14 +23,14 @@ class SharedSealedTest {
     val members =
       listOf(
         member("t1", "thomas@example.com", thomas).copy(wrapped = SharedCrypto.wrapFor(thomas.publicKey, key), keyVersion = 1),
-        member("m1", "Marine@Example.com", marine),
+        member("m1", "Camille@Example.com", camille),
         member("x1", "intrus@example.com", stranger),
       )
 
-    val result = wrapWaiting(members, key, 1, setOf("thomas@example.com", "marine@example.com"))
+    val result = wrapWaiting(members, key, 1, setOf("thomas@example.com", "camille@example.com"))
 
     assertEquals(members[0], result[0])
-    assertArrayEquals(key, SharedCrypto.unwrap(marine, requireNotNull(result[1].wrapped)))
+    assertArrayEquals(key, SharedCrypto.unwrap(camille, requireNotNull(result[1].wrapped)))
     assertEquals(1, result[1].keyVersion)
     assertNull(result[2].wrapped)
   }
@@ -41,10 +41,10 @@ class SharedSealedTest {
     val members =
       listOf(
         member("t1", "thomas@example.com", thomas).copy(wrapped = "ancienne", keyVersion = 1),
-        member("m1", "marine@example.com", marine).copy(wrapped = "ancienne", keyVersion = 1),
+        member("m1", "camille@example.com", camille).copy(wrapped = "ancienne", keyVersion = 1),
       )
 
-    val result = rotateMembers(members, "MARINE@example.com", newKey, 2)
+    val result = rotateMembers(members, "CAMILLE@example.com", newKey, 2)
 
     assertEquals(listOf("t1"), result.map { it.device })
     assertEquals(2, result[0].keyVersion)
@@ -54,11 +54,11 @@ class SharedSealedTest {
   @Test
   fun `an invalid public key does not keep the others from receiving theirs`() {
     // 32 zero bytes: accepted as a key, refused by the exchange
-    val broken = SharedMember("b1", "marine@example.com", SharedCrypto.encode(ByteArray(SharedCrypto.KEY_BYTES)))
-    val result = wrapWaiting(listOf(broken, member("m1", "marine@example.com", marine)), key, 1, setOf("marine@example.com"))
+    val broken = SharedMember("b1", "camille@example.com", SharedCrypto.encode(ByteArray(SharedCrypto.KEY_BYTES)))
+    val result = wrapWaiting(listOf(broken, member("m1", "camille@example.com", camille)), key, 1, setOf("camille@example.com"))
 
     assertNull(result[0].wrapped)
-    assertArrayEquals(key, SharedCrypto.unwrap(marine, requireNotNull(result[1].wrapped)))
+    assertArrayEquals(key, SharedCrypto.unwrap(camille, requireNotNull(result[1].wrapped)))
     assertNull(rotateMembers(listOf(broken.copy(wrapped = "x", keyVersion = 1)), "autre@example.com", key, 2)[0].wrapped)
   }
 }

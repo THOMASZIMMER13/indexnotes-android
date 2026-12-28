@@ -24,6 +24,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import fr.tzimmer.indexnotes.data.crypto.AutoLock
 import fr.tzimmer.indexnotes.data.settings.AccessPreferences
 import fr.tzimmer.indexnotes.data.sync.SyncPreferences
+import fr.tzimmer.indexnotes.data.update.AppUpdates
 import fr.tzimmer.indexnotes.domain.Command
 import fr.tzimmer.indexnotes.domain.commandForKey
 import fr.tzimmer.indexnotes.ui.common.AnnouncementHost
@@ -48,9 +49,12 @@ class MainActivity : FragmentActivity() {
 
   @Inject lateinit var autoLock: AutoLock
 
+  @Inject lateinit var updates: AppUpdates
+
   override fun onStart() {
     super.onStart()
     autoLock.onReturn(System.currentTimeMillis())
+    updates.onOpened()
   }
 
   override fun onStop() {

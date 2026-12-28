@@ -1,0 +1,11 @@
+# Nouveautés d'IndexNotes
+
+Chaque version publiée a sa partie, lue dans l'app avant d'installer la mise à jour. Une ligne par nouveauté.
+
+## 0.3.0
+
+- L'application se met à jour elle-même : elle cherche une nouvelle version chaque jour, montre ce qui change, puis Android demande de confirmer.
+- Le numéro de la version installée est dans les réglages.
+- Synchronisation avec un serveur WebDAV, au choix à la place de Google Drive : NAS Synology, Nextcloud et autres.
+- Une version libre, sans les services Google, peut s'installer à côté.
+- IndexNotes est un logiciel libre, sous licence GPL version 3.

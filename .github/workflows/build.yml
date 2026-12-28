@@ -3,6 +3,8 @@ name: Build IndexNotes
 on:
   push:
     branches: ['**']
+    # a tag v1.2.3 publishes the version 1.2.3, which the app then proposes as an update
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -14,6 +16,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+
+      - name: Check the version of a release
+        if: github.ref_type == 'tag'
+        run: tools/ci/release-notes.sh "${GITHUB_REF_NAME#v}"
 
       - name: Set Up JDK
         uses: actions/setup-java@v6
@@ -108,7 +114,7 @@ jobs:
       # main and only for the branch's latest commit, so an older build finishing last never
       # replaces a newer release.
       - name: Publish indexnotes-latest release
-        if: success() && github.ref_name == 'main'
+        if: success() && github.ref_type == 'branch' && github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -120,6 +126,21 @@ jobs:
           gh release delete indexnotes-latest --yes --cleanup-tag || true
           gh release create indexnotes-latest "$RUNNER_TEMP/IndexNotes.apk" "$RUNNER_TEMP/IndexNotes-libre.apk" \
             --target "$GITHUB_SHA" \
-            --title "IndexNotes" \
+            --title "IndexNotes, version d'essai" \
             --notes "IndexNotes.apk : Google Drive ou WebDAV. IndexNotes-libre.apk : sans les services Google, WebDAV seulement. Commit ${GITHUB_SHA}" \
             --prerelease
+
+      # The app reads the latest release, with the SHA-256 that GitHub gives of each file. The
+      # release stays hidden until both APKs are there.
+      - name: Publish the release of a tag
+        if: success() && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          tools/ci/release-notes.sh "$version" > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/IndexNotes.apk" "$RUNNER_TEMP/IndexNotes-libre.apk" \
+            --verify-tag \
+            --latest \
+            --title "IndexNotes $version" \
+            --notes-file "$RUNNER_TEMP/notes.md"

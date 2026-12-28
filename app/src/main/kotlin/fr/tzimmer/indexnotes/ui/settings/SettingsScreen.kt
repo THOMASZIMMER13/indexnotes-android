@@ -74,6 +74,7 @@ import fr.tzimmer.indexnotes.ui.common.authenticate
 import fr.tzimmer.indexnotes.ui.common.findFragmentActivity
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
 import fr.tzimmer.indexnotes.ui.common.reminderText
+import fr.tzimmer.indexnotes.ui.update.UpdateSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -281,6 +282,8 @@ fun SettingsScreen(
         Switch(checked = remindersHere, onCheckedChange = null)
       }
       HorizontalDivider()
+
+      UpdateSection()
 
       AccessibilitySection()
 

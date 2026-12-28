@@ -9,15 +9,15 @@ import org.junit.jupiter.api.Test
 class SharedCryptoTest {
   @Test
   fun `the folder key opens only on the device it was wrapped for`() {
-    val marine = SharedCrypto.newKeyPair()
+    val camille = SharedCrypto.newKeyPair()
     val thomas = SharedCrypto.newKeyPair()
     val key = SharedCrypto.newFolderKey()
-    val wrapped = requireNotNull(SharedCrypto.wrapFor(marine.publicKey, key))
+    val wrapped = requireNotNull(SharedCrypto.wrapFor(camille.publicKey, key))
 
-    assertArrayEquals(key, SharedCrypto.unwrap(marine, wrapped))
+    assertArrayEquals(key, SharedCrypto.unwrap(camille, wrapped))
     assertNull(SharedCrypto.unwrap(thomas, wrapped))
-    assertNull(SharedCrypto.unwrap(marine, wrapped.dropLast(4) + "AAAA"))
-    assertNull(SharedCrypto.unwrap(marine, "pas une clé"))
+    assertNull(SharedCrypto.unwrap(camille, wrapped.dropLast(4) + "AAAA"))
+    assertNull(SharedCrypto.unwrap(camille, "pas une clé"))
   }
 
   @Test
