@@ -1,0 +1,83 @@
+name: Signature check
+
+# How the signature of an APK is read, on Android 9: it is the oldest version that the app accepts,
+# and the only one that answers differently. Android 14 is covered by "Instrumented tests".
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'app/src/google/kotlin/fr/tzimmer/indexnotes/google/**'
+      - 'app/src/androidTestGoogle/**'
+      - '.github/workflows/signature.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-9:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set Up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'zulu'
+          java-version: '25'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # whisper.cpp, fetched and compiled once per version of its build files
+      - name: Cache the native build
+        uses: actions/cache@v6
+        with:
+          path: app/.cxx
+          key: whisper-${{ runner.os }}-${{ hashFiles('app/src/main/cpp/**', 'app/build.gradle.kts') }}
+
+      - name: Change wrapper permissions
+        run: chmod +x ./gradlew
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/lib/node_modules "$AGENT_TOOLSDIRECTORY/CodeQL" || true
+          df -h /
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Compiled before the emulator starts: both at once exhaust the runner's memory.
+      - name: Build debug and test APKs
+        run: |
+          ./gradlew assembleGoogleDebug assembleGoogleDebugAndroidTest
+          ./gradlew --stop
+
+      - name: Read signatures on Android 9
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 28
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            adb shell getprop ro.build.version.release
+            ./gradlew :app:connectedGoogleDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=fr.tzimmer.indexnotes.google.ApkSignatureTest,fr.tzimmer.indexnotes.google.ApkCheckTest
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: signature-test-results
+          path: app/build/reports/androidTests/
+          if-no-files-found: ignore
