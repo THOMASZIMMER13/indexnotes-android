@@ -29,14 +29,11 @@ enum class OtherApp(
     minSdk = 28,
     page = "https://github.com/THOMASZIMMER13/lisio-android",
   ),
-
-  // signed with the sample key of React Native, which anyone has: for this one, only the address
-  // of its repository, over https, says where the file comes from
   JELLYACCESS(
     label = "JellyAccess",
     packageName = "com.tzimmer.jellyaccess",
-    signer = "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c",
-    minSdk = 24,
+    signer = "0c66f241989af1c936214db698ec874d883020ad430ab1c1b206e67346166453",
+    minSdk = 28,
     page = "https://github.com/THOMASZIMMER13/jellyaccess",
   ),
 }

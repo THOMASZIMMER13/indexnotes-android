@@ -2,6 +2,10 @@
 
 Chaque version publiée a sa partie, lue dans l'app avant d'installer la mise à jour. Une ligne par nouveauté.
 
+## 0.3.3
+
+- JellyAccess s'installe de nouveau depuis « Mes autres applications » : l'application a une nouvelle clé de signature, plus sûre.
+
 ## 0.3.2
 
 - À propos, à la fin des réglages : la version, la licence et le code source.
