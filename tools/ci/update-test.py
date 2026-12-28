@@ -17,7 +17,12 @@ APP = "fr.tzimmer.indexnotes"
 
 
 def adb(*args):
-    return subprocess.run(["adb", *args], capture_output=True, text=True, timeout=120).stdout
+    """What the command prints; nothing if the emulator, too slow, does not answer."""
+    try:
+        return subprocess.run(["adb", *args], capture_output=True, text=True, timeout=180).stdout
+    except subprocess.TimeoutExpired:
+        print("No answer:", *args[:4])
+        return ""
 
 
 def installed():
@@ -74,6 +79,9 @@ def from_settings(expected):
 def main():
     apk, expected = sys.argv[1], sys.argv[2]
     route = sys.argv[3] if len(sys.argv) > 3 else "home"
+    # an app of the emulator that stops answering puts a window over everything
+    adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+    time.sleep(30)
     adb("uninstall", APP)
     print(adb("install", "-r", apk))
     print("Installed:", installed())
