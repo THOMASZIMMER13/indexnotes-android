@@ -9,7 +9,11 @@ on:
       from:
         description: 'Tag of the earlier version'
         required: true
-        default: 'v0.3.0'
+        default: 'v0.3.1'
+      route:
+        description: 'Where the update is looked for: home or settings'
+        required: true
+        default: 'home'
   push:
     branches: ['essai-mise-a-jour']
 
@@ -34,10 +38,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           # as a variable and not in the command: a tag typed by hand is not a piece of script
           FROM: ${{ inputs.from || 'indexnotes-latest' }}
+          ROUTE: ${{ inputs.route || 'settings' }}
         run: |
           gh release download "$FROM" --pattern IndexNotes.apk --dir earlier
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           echo "EXPECTED=${latest#v}" >> "$GITHUB_ENV"
+          echo "ROUTE=$ROUTE" >> "$GITHUB_ENV"
 
       - name: Update it on an emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -50,4 +56,4 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: python3 tools/ci/update-test.py earlier/IndexNotes.apk "$EXPECTED"
+          script: python3 tools/ci/update-test.py earlier/IndexNotes.apk "$EXPECTED" "$ROUTE"

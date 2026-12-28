@@ -3,7 +3,8 @@
 
 The APK given is an earlier version, signed with the release key. It must find the latest release
 on GitHub by itself, show its news, download it and have Android install it.
-Usage: update-test.py <earlier APK> <version expected>
+Usage: update-test.py <earlier APK> <version expected> [home|settings]
+home: the update shows up on the home screen by itself; settings: it is asked for there.
 """
 
 import re
@@ -61,8 +62,19 @@ def fail(why):
     sys.exit(1)
 
 
+def from_settings(expected):
+    for step in ("Plus d'options", "Réglages", "Rechercher une mise à jour"):
+        node = wait_for(step, 20)
+        if node is None:
+            return None
+        tap(node)
+    return wait_for(rf"Voir la version {re.escape(expected)}", 30)
+
+
 def main():
     apk, expected = sys.argv[1], sys.argv[2]
+    route = sys.argv[3] if len(sys.argv) > 3 else "home"
+    adb("uninstall", APP)
     print(adb("install", "-r", apk))
     print("Installed:", installed())
     if installed() in (None, expected):
@@ -73,13 +85,14 @@ def main():
         adb("shell", "pm", "clear", APP)
         adb("shell", "appops", "set", APP, "REQUEST_INSTALL_PACKAGES", "allow")
         adb("shell", "am", "start", "-W", "-n", f"{APP}/{APP}.MainActivity")
-        card = wait_for(rf"Mise à jour disponible, version {re.escape(expected)}", 45)
+        card = from_settings(expected) if route == "settings" else wait_for(rf"Mise à jour disponible, version {re.escape(expected)}", 45)
         if card is not None:
             break
+        print("GitHub:", subprocess.run(["curl", "-s", "https://api.github.com/rate_limit"], capture_output=True, text=True).stdout[-200:])
         time.sleep(60)
     else:
         fail("The update was not found")
-    print("Found by itself")
+    print("Found from the", route)
 
     tap(card)
     install = wait_for("Installer", 20)
