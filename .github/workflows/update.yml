@@ -1,0 +1,53 @@
+name: Update check
+
+# A real update on an emulator: an earlier APK finds the latest release by itself, downloads it and
+# has it installed. To run after each release, from the Actions page; "from" is the tag to start from.
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: 'Tag of the earlier version'
+        required: true
+        default: 'v0.3.0'
+  push:
+    branches: ['essai-mise-a-jour']
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Get the earlier version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # as a variable and not in the command: a tag typed by hand is not a piece of script
+          FROM: ${{ inputs.from || 'indexnotes-latest' }}
+        run: |
+          gh release download "$FROM" --pattern IndexNotes.apk --dir earlier
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          echo "EXPECTED=${latest#v}" >> "$GITHUB_ENV"
+
+      - name: Update it on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: python3 tools/ci/update-test.py earlier/IndexNotes.apk "$EXPECTED"
