@@ -1,5 +1,6 @@
 package fr.tzimmer.indexnotes.google
 
+import fr.tzimmer.indexnotes.data.apps.OtherApp
 import fr.tzimmer.indexnotes.data.update.UpdateProblem
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -36,6 +37,50 @@ class ReleaseFeedTest {
     val body = "## Nouveautés\r\n\r\n- **Rappels** plus sûrs\n* `ZIP` chiffré\n\n2 - 1 = 1"
     assertEquals(listOf("Nouveautés", "Rappels plus sûrs", "ZIP chiffré", "2 - 1 = 1"), notesOf(body))
     assertEquals(emptyList<String>(), notesOf(""))
+  }
+
+  @Test
+  fun `each app is fetched from its own releases, for this processor`() {
+    val base = "https://github.com/THOMASZIMMER13"
+    val phone = listOf("arm64-v8a", "armeabi-v7a", "armeabi")
+    assertEquals("$base/xfiles/releases/download/v1.1.0/xfiles-1.1.0-arm64.apk", addressOf(OtherApp.XFILES, "v1.1.0", phone))
+    assertEquals(
+      "$base/xfiles/releases/download/v1.1.0/xfiles-1.1.0-armv7.apk",
+      addressOf(OtherApp.XFILES, "v1.1.0", listOf("armeabi-v7a")),
+    )
+    assertEquals(
+      "$base/xfiles/releases/download/v1.1.0/xfiles-1.1.0-x86_64.apk",
+      addressOf(OtherApp.XFILES, "v1.1.0", listOf("x86_64", "x86")),
+    )
+    assertEquals("$base/xfiles/releases/download/v1.1.0/xfiles-1.1.0.apk", addressOf(OtherApp.XFILES, "v1.1.0", listOf("riscv64")))
+    assertEquals("$base/lisio-android/releases/latest/download/Lisio.apk", addressOf(OtherApp.LISIO, null, phone))
+    assertEquals("$base/jellyaccess/releases/download/android-latest/app-release.apk", addressOf(OtherApp.JELLYACCESS, null, phone))
+  }
+
+  @Test
+  fun `the version of XFiles is read in the address of its release only`() {
+    assertEquals("v1.1.0", tagIn(OtherApp.XFILES, "https://github.com/THOMASZIMMER13/xfiles/releases/tag/v1.1.0"))
+    for (other in listOf(
+      "https://github.com/THOMASZIMMER13/xfiles/releases",
+      "https://github.com/THOMASZIMMER13/xfiles/releases/tag/v1.1.0/../../x",
+      "https://github.com/THOMASZIMMER13/xfiles/releases/tag/essai",
+      "https://github.com/autre/xfiles/releases/tag/v1.1.0",
+      "",
+    )) {
+      assertNull(tagIn(OtherApp.XFILES, other), other)
+    }
+  }
+
+  @Test
+  fun `another app must be the one asked for, signed by its author`() {
+    val xfiles = ApkIdentity(OtherApp.XFILES.packageName, 43, setOf(OtherApp.XFILES.signer))
+    assertNull(refusal(xfiles, OtherApp.XFILES))
+    assertEquals(UpdateProblem.DAMAGED, refusal(null, OtherApp.XFILES))
+    assertEquals(UpdateProblem.NOT_OURS, refusal(xfiles, OtherApp.LISIO))
+    assertEquals(UpdateProblem.NOT_OURS, refusal(xfiles.copy(signers = setOf("bb")), OtherApp.XFILES))
+    assertEquals(UpdateProblem.NOT_OURS, refusal(xfiles.copy(signers = xfiles.signers + "bb"), OtherApp.XFILES))
+    assertEquals(UpdateProblem.NOT_OURS, refusal(xfiles.copy(signers = emptySet()), OtherApp.XFILES))
+    OtherApp.entries.forEach { assertTrue(Regex("[0-9a-f]{64}").matches(it.signer), it.label) }
   }
 
   @Test

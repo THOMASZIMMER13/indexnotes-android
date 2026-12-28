@@ -2,6 +2,11 @@
 
 Chaque version publiée a sa partie, lue dans l'app avant d'installer la mise à jour. Une ligne par nouveauté.
 
+## 0.3.2
+
+- À propos, à la fin des réglages : la version, la licence et le code source.
+- Mes autres applications : XFiles, Lisio et JellyAccess, à installer ou à ouvrir depuis IndexNotes.
+
 ## 0.3.1
 
 - Le bouton de mise à jour apparaît bien en haut de l'accueil. Dans la version 0.3.0, il fallait passer par les réglages.

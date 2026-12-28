@@ -19,6 +19,10 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- the other apps of the author, in « À propos »: installed or not -->
+        <package android:name="io.github.thomaszimmer13.xfiles" />
+        <package android:name="org.grakovne.lissen.access.preview" />
+        <package android:name="com.tzimmer.jellyaccess" />
     </queries>
 
     <application

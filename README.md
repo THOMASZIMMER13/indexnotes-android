@@ -24,6 +24,7 @@ IndexNotes est une application Android de prise de notes organisées en **dossie
 - **Partage** du texte et **export Markdown** d'une note.
 - **Verrouillage** d'une note par empreinte, visage ou code du téléphone : ni son texte ni un extrait ne s'affichent avant.
 - **Mise à jour depuis l'app** (version google) : une recherche par jour au plus, à l'ouverture, désactivable. Elle lit `update.json`, publié avec chaque version, sans rien envoyer sur l'utilisateur. L'APK reçu doit avoir l'empreinte annoncée, la signature de l'app installée et un numéro plus grand ; Android demande ensuite de confirmer.
+- **À propos** : la version, la licence, et les autres applications de l'auteur (XFiles, Lisio, JellyAccess). La version google les installe depuis leurs releases, en vérifiant leur signature ; la version libre ouvre leur page. La liste est dans l'app : rien n'est demandé au réseau avant d'appuyer.
 - **Journal lisible** dans l'app (Dossiers partagés, puis « Voir le journal ») : synchronisations et erreurs, sans jeton ni contenu de note.
 
 ### Accessibilité

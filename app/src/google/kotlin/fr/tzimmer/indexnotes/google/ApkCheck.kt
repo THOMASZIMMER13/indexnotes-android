@@ -3,6 +3,7 @@ package fr.tzimmer.indexnotes.google
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import fr.tzimmer.indexnotes.data.apps.OtherApp
 import fr.tzimmer.indexnotes.data.update.UpdateProblem
 import java.io.File
 import java.security.MessageDigest
@@ -27,6 +28,17 @@ internal fun refusal(
     received.app != installed.app -> UpdateProblem.NOT_OURS
     received.signers.isEmpty() || received.signers != installed.signers -> UpdateProblem.NOT_OURS
     received.code <= installed.code -> UpdateProblem.NOT_NEWER
+    else -> null
+  }
+
+/** Why [received] is not the [app] that was asked for; null when it is. */
+internal fun refusal(
+  received: ApkIdentity?,
+  app: OtherApp,
+): UpdateProblem? =
+  when {
+    received == null -> UpdateProblem.DAMAGED
+    received.app != app.packageName || received.signers != setOf(app.signer) -> UpdateProblem.NOT_OURS
     else -> null
   }
 

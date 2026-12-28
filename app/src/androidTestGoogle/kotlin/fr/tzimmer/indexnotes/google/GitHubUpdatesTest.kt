@@ -3,6 +3,7 @@ package fr.tzimmer.indexnotes.google
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import fr.tzimmer.indexnotes.data.apps.OtherApp
 import fr.tzimmer.indexnotes.data.log.AppLog
 import fr.tzimmer.indexnotes.data.update.UpdateProblem
 import fr.tzimmer.indexnotes.data.update.UpdateState
@@ -63,7 +64,16 @@ class GitHubUpdatesTest {
     object : UpdateInstaller {
       override fun refusalOf(apk: File) = refusal
 
-      override fun install(apk: File) {
+      override fun refusalOf(
+        apk: File,
+        app: OtherApp,
+      ) = UpdateProblem.NOT_OURS
+
+      override fun install(
+        apk: File,
+        packageName: String,
+      ) {
+        assertEquals(context.packageName, packageName)
         installed += apk.readBytes()
       }
     }

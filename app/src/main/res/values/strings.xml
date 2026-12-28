@@ -624,7 +624,26 @@
     <string name="whisper_mobile_data">Télécharger aussi sur les données mobiles</string>
 
     <!-- la mise à jour de l'app -->
-    <string name="update_section">Version de l\'application</string>
+    <string name="about_section">À propos</string>
+    <string name="about_licence">IndexNotes est un logiciel libre de Thomas Zimmer, sous licence GPL version 3.</string>
+    <string name="about_code">Voir le code sur GitHub</string>
+    <string name="about_no_browser">Aucune application ne peut ouvrir cette page</string>
+    <string name="other_apps_section">Mes autres applications</string>
+    <string name="other_apps_detail">Par l\'auteur d\'IndexNotes, et pensées elles aussi pour TalkBack. Gratuites, et leur code est public.</string>
+    <string name="other_app_xfiles">Gestionnaire de fichiers : onglets, archives, stockage en ligne, corbeille.</string>
+    <string name="other_app_lisio">Livres audio depuis votre serveur Audiobookshelf, en ligne ou téléchargés.</string>
+    <string name="other_app_jellyaccess">Films, séries et télévision en direct depuis votre serveur Jellyfin.</string>
+    <string name="other_app_page">Voir la page</string>
+    <string name="other_app_open">Ouvrir</string>
+    <string name="other_app_is_here">Installée</string>
+    <string name="other_app_unsupported">Demande une version d\'Android plus récente</string>
+    <string name="other_app_looking">Recherche de %1$s</string>
+    <string name="other_app_question">Installer %1$s ?</string>
+    <string name="other_app_size">Téléchargement de %1$s. Android vous demandera de confirmer. L\'application cherchera ensuite elle-même ses mises à jour.</string>
+    <string name="other_app_downloading">Téléchargement de %1$s, %2$d %%</string>
+    <string name="other_app_confirm">%1$s est prête. Confirmez l\'installation dans la fenêtre d\'Android</string>
+    <string name="other_app_installed">%1$s est installée</string>
+    <string name="other_app_cancelled">Installation annulée</string>
     <string name="update_version">Version %1$s</string>
     <string name="update_check">Rechercher une mise à jour</string>
     <string name="update_checking">Recherche en cours</string>
@@ -643,7 +662,7 @@
     <string name="update_later">Plus tard</string>
     <string name="update_put_off">La mise à jour reste disponible dans les réglages</string>
     <string name="update_allow_title">Autoriser l\'installation</string>
-    <string name="update_allow_text">Android demande votre accord pour qu\'IndexNotes installe ses mises à jour. Dans l\'écran qui va s\'ouvrir, activez l\'autorisation pour IndexNotes, puis revenez en arrière. Si l\'installation ne reprend pas toute seule, ouvrez de nouveau la mise à jour.</string>
+    <string name="update_allow_text">Android demande votre accord pour qu\'IndexNotes installe une application ou sa mise à jour. Dans l\'écran qui va s\'ouvrir, activez l\'autorisation pour IndexNotes, puis revenez en arrière. Si l\'installation ne reprend pas toute seule, appuyez de nouveau sur « Installer ».</string>
     <string name="update_allow_open">Ouvrir les réglages</string>
     <string name="update_not_allowed">Installation non autorisée</string>
     <string name="update_downloading">Téléchargement de la mise à jour, %1$d %%</string>

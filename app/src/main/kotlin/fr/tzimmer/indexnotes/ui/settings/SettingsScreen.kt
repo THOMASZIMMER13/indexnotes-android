@@ -66,6 +66,7 @@ import fr.tzimmer.indexnotes.data.repository.NotesRepository
 import fr.tzimmer.indexnotes.data.sync.BackgroundSyncWorker
 import fr.tzimmer.indexnotes.data.sync.DriveSyncManager
 import fr.tzimmer.indexnotes.data.sync.SyncPreferences
+import fr.tzimmer.indexnotes.ui.about.AboutSection
 import fr.tzimmer.indexnotes.ui.common.BackupPasswordDialog
 import fr.tzimmer.indexnotes.ui.common.NoScreenLockDialog
 import fr.tzimmer.indexnotes.ui.common.SectionHeader
@@ -74,7 +75,6 @@ import fr.tzimmer.indexnotes.ui.common.authenticate
 import fr.tzimmer.indexnotes.ui.common.findFragmentActivity
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
 import fr.tzimmer.indexnotes.ui.common.reminderText
-import fr.tzimmer.indexnotes.ui.update.UpdateSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -283,8 +283,6 @@ fun SettingsScreen(
       }
       HorizontalDivider()
 
-      UpdateSection()
-
       AccessibilitySection()
 
       SecuritySection()
@@ -415,6 +413,8 @@ fun SettingsScreen(
           ) { Text(stringResource(R.string.auto_backup_now)) }
         }
       }
+
+      AboutSection()
     }
   }
 

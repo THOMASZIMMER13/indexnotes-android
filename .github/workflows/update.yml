@@ -2,6 +2,7 @@ name: Update check
 
 # A real update on an emulator: an earlier APK finds the latest release by itself, downloads it and
 # has it installed. To run after each release, from the Actions page; "from" is the tag to start from.
+# With "apps" as the route, it installs the other apps of « À propos » instead.
 
 on:
   workflow_dispatch:
@@ -11,7 +12,7 @@ on:
         required: true
         default: 'v0.3.1'
       route:
-        description: 'Where the update is looked for: home or settings'
+        description: 'home or settings: where the update is looked for; apps: the other apps'
         required: true
         default: 'home'
 
@@ -54,4 +55,5 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: python3 tools/ci/update-test.py earlier/IndexNotes.apk "$EXPECTED" "$ROUTE"
+          script: |
+            if [ "$ROUTE" = apps ]; then python3 tools/ci/apps-test.py earlier/IndexNotes.apk; else python3 tools/ci/update-test.py earlier/IndexNotes.apk "$EXPECTED" "$ROUTE"; fi

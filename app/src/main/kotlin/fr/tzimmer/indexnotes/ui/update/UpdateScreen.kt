@@ -1,11 +1,6 @@
 package fr.tzimmer.indexnotes.ui.update
 
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import android.text.format.Formatter
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +11,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -48,7 +42,6 @@ import fr.tzimmer.indexnotes.data.update.AppUpdates
 import fr.tzimmer.indexnotes.data.update.UpdateProblem
 import fr.tzimmer.indexnotes.data.update.UpdateState
 import fr.tzimmer.indexnotes.data.update.release
-import fr.tzimmer.indexnotes.ui.common.SectionHeader
 import fr.tzimmer.indexnotes.ui.common.rememberAnnouncer
 import javax.inject.Inject
 
@@ -71,11 +64,10 @@ fun UpdateCard(viewModel: UpdateViewModel = hiltViewModel()) {
   UpdateProgress(updates, state, seeLabel = stringResource(R.string.update_card, release.version), modifier = Modifier.padding(16.dp))
 }
 
-/** « Version de l'application », in the settings: the version, and the updates where the app does them itself. */
+/** In « À propos »: the version, and the updates where the app does them itself. */
 @Composable
 fun UpdateSection(viewModel: UpdateViewModel = hiltViewModel()) {
   val updates = viewModel.updates
-  SectionHeader(stringResource(R.string.update_section))
   Text(stringResource(R.string.update_version, BuildConfig.VERSION_NAME), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
   if (updates.available) {
     val state by updates.state.collectAsStateWithLifecycle()
@@ -119,7 +111,6 @@ fun UpdateSection(viewModel: UpdateViewModel = hiltViewModel()) {
       Switch(checked = automatic, onCheckedChange = null)
     }
   }
-  HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
 }
 
 /** Where the update stands, in words, with the button that goes with it. */
@@ -206,7 +197,7 @@ private fun statusOf(state: UpdateState): String? =
     is UpdateState.Failed -> stringResource(messageOf(state.problem))
   }
 
-private fun messageOf(problem: UpdateProblem): Int =
+internal fun messageOf(problem: UpdateProblem): Int =
   when (problem) {
     UpdateProblem.NETWORK -> R.string.update_error_network
     UpdateProblem.NOTHING_PUBLISHED -> R.string.update_error_nothing
@@ -227,32 +218,7 @@ fun UpdateDialog(
   onDismiss: () -> Unit,
 ) {
   val context = LocalContext.current
-  val resources = LocalResources.current
-  val announce = rememberAnnouncer()
-  var asking by remember { mutableStateOf(false) }
-  val allow =
-    rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-      // this screen gives no answer: the permission itself says it
-      asking = false
-      if (mayInstall()) onInstall() else announce(resources.getString(R.string.update_not_allowed))
-    }
-
-  if (asking) {
-    AlertDialog(
-      onDismissRequest = { asking = false },
-      title = { Text(stringResource(R.string.update_allow_title)) },
-      text = { Text(stringResource(R.string.update_allow_text), modifier = Modifier.verticalScroll(rememberScrollState())) },
-      confirmButton = {
-        TextButton(
-          onClick = {
-            allow.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName)))
-          },
-        ) { Text(stringResource(R.string.update_allow_open)) }
-      },
-      dismissButton = { TextButton(onClick = { asking = false }) { Text(stringResource(R.string.action_cancel)) } },
-    )
-    return
-  }
+  val whenAllowed = rememberInstallPermission(mayInstall)
 
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -274,7 +240,7 @@ fun UpdateDialog(
       }
     },
     confirmButton = {
-      TextButton(onClick = { if (mayInstall()) onInstall() else asking = true }) { Text(stringResource(R.string.update_install)) }
+      TextButton(onClick = { whenAllowed(onInstall) }) { Text(stringResource(R.string.update_install)) }
     },
     dismissButton = { TextButton(onClick = onLater) { Text(stringResource(R.string.update_later)) } },
   )

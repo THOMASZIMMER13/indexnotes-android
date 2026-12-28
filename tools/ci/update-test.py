@@ -11,88 +11,24 @@ import re
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
 
-APP = "fr.tzimmer.indexnotes"
-
-
-def adb(*args):
-    """What the command prints; nothing if the emulator, too slow, does not answer."""
-    try:
-        return subprocess.run(["adb", *args], capture_output=True, text=True, timeout=180).stdout
-    except subprocess.TimeoutExpired:
-        print("No answer:", *args[:4])
-        return ""
-
-
-def installed():
-    found = re.search(r"versionName=(.+)", adb("shell", "dumpsys", "package", APP))
-    return found.group(1).strip() if found else None
-
-
-def screen():
-    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
-    try:
-        return ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
-    except ET.ParseError:
-        return ET.Element("hierarchy")
-
-
-def texts(root):
-    return [t for n in root.iter("node") for t in (n.get("text"), n.get("content-desc")) if t]
-
-
-def wait_for(pattern, seconds):
-    """The node whose text matches, waited for."""
-    end = time.time() + seconds
-    root = ET.Element("hierarchy")
-    while time.time() < end:
-        root = screen()
-        for node in root.iter("node"):
-            if any(re.fullmatch(pattern, node.get(a) or "") for a in ("text", "content-desc")):
-                return node
-        time.sleep(1)
-    print(f"Not found: {pattern}\nOn the screen: {texts(root)}")
-    return None
-
-
-def tap(node):
-    left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
-    adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
-
-
-def fail(why):
-    print(why)
-    print(adb("logcat", "-d", "-t", "150"))
-    sys.exit(1)
+from device import APP, adb, fail, installed, open_settings, prepare, screen, scroll_to, tap, texts, wait_for
 
 
 def from_settings(expected):
-    for step in ("Plus d'options", "Réglages"):
-        node = wait_for(step, 20)
-        if node is None:
-            return None
-        tap(node)
-    for _ in range(8):
-        node = wait_for("Rechercher une mise à jour", 3)
-        if node is not None:
-            break
-        adb("shell", "input", "swipe", "540", "1700", "540", "1000", "600")
-    else:
+    if not open_settings():
+        return None
+    node = scroll_to("Rechercher une mise à jour")
+    if node is None:
         return None
     tap(node)
-    return wait_for(rf"Voir la version {re.escape(expected)}", 30)
+    return scroll_to(rf"Voir la version {re.escape(expected)}", 4)
 
 
 def main():
     apk, expected = sys.argv[1], sys.argv[2]
     route = sys.argv[3] if len(sys.argv) > 3 else "home"
-    # an app of the emulator that stops answering puts a window over everything
-    adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
-    time.sleep(30)
-    adb("uninstall", APP)
-    print(adb("install", "-r", apk))
-    print("Installed:", installed())
+    prepare(apk)
     if installed() in (None, expected):
         fail("The earlier version is not installed")
 

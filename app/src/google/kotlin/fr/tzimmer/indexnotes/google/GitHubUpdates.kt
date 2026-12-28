@@ -24,13 +24,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withContext
-import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -52,9 +49,8 @@ class GitHubUpdates
   ) : AppUpdates {
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val download = ApkDownload(client)
     private var work: Job? = null
-
-    @Volatile private var receiving: Call? = null
 
     internal var installedVersion: String = BuildConfig.VERSION_NAME
     internal var clock: () -> Long = System::currentTimeMillis
@@ -188,10 +184,11 @@ class GitHubUpdates
     internal suspend fun fetchAndInstall(release: AppRelease) {
       _state.value = UpdateState.Downloading(release, 0)
       try {
-        val apk = download(release)
+        val apk = File(folder(), "IndexNotes.apk")
+        download.receive(release.url, apk, release.size, release.sha256) { _state.value = UpdateState.Downloading(release, it) }
         installer.refusalOf(apk)?.let { throw Refused(it) }
         _state.value = UpdateState.Installing(release)
-        installer.install(apk)
+        installer.install(apk, context.packageName)
       } catch (error: IOException) {
         currentCoroutineContext().ensureActive()
         log.log("Mise à jour ${release.version} : ${error.message ?: error.javaClass.simpleName}")
@@ -204,53 +201,6 @@ class GitHubUpdates
         if (_state.value is UpdateState.Downloading) _state.value = UpdateState.Available(release)
       }
     }
-
-    private suspend fun download(release: AppRelease): File =
-      withContext(Dispatchers.IO) {
-        val folder = folder()
-        folder.deleteRecursively()
-        folder.mkdirs()
-        // the file, then its copy given to Android
-        if (folder.usableSpace < release.size * 2) throw Refused(UpdateProblem.NO_SPACE)
-        val apk = File(folder, "IndexNotes.apk")
-        val digest = MessageDigest.getInstance("SHA-256")
-        val request =
-          Request
-            .Builder()
-            .url(release.url)
-            .header("User-Agent", "IndexNotes")
-            .build()
-        val call = client.newCall(request).also { receiving = it }
-        call.execute().use { response ->
-          if (response.isSuccessful.not()) throw IOException("HTTP ${response.code}")
-          val input = response.body.byteStream()
-          val buffer = ByteArray(BUFFER)
-          var received = 0L
-          apk.outputStream().use { output ->
-            while (true) {
-              ensureActive()
-              val read = input.read(buffer)
-              if (read < 0) break
-              received += read
-              if (received > release.size) break
-              digest.update(buffer, 0, read)
-              output.write(buffer, 0, read)
-              _state.value = UpdateState.Downloading(release, (received * 100 / release.size).toInt())
-            }
-          }
-        }
-        val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
-        if (sha256 != release.sha256) {
-          folder.deleteRecursively()
-          throw Refused(UpdateProblem.DAMAGED)
-        }
-        apk
-      }
-
-    /** The file received can't be installed. */
-    private class Refused(
-      val problem: UpdateProblem,
-    ) : Exception(problem.name)
 
     /** The answer of Android, after its question to the user. */
     internal fun onInstallEnded(
@@ -271,8 +221,7 @@ class GitHubUpdates
     override fun cancel() {
       if (_state.value !is UpdateState.Downloading) return
       work?.cancel()
-      // a silent network would hold it for a minute
-      receiving?.cancel()
+      download.stop()
       announcer.announce(context.getString(R.string.update_cancelled))
     }
 
@@ -289,6 +238,5 @@ class GitHubUpdates
       const val DAY_MS = 24 * HOUR_MS
       const val QUIET_MS = 3_000L
       const val HTTP_NOT_FOUND = 404
-      const val BUFFER = 64 * 1024
     }
   }

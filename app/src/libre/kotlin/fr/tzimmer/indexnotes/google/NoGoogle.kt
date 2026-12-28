@@ -1,6 +1,12 @@
 package fr.tzimmer.indexnotes.google
 
+import android.content.Context
 import android.content.Intent
+import dagger.hilt.android.qualifiers.ApplicationContext
+import fr.tzimmer.indexnotes.data.apps.OtherApp
+import fr.tzimmer.indexnotes.data.apps.OtherAppState
+import fr.tzimmer.indexnotes.data.apps.OtherApps
+import fr.tzimmer.indexnotes.data.apps.presenceOf
 import fr.tzimmer.indexnotes.data.attachments.ImageText
 import fr.tzimmer.indexnotes.data.sync.AuthOutcome
 import fr.tzimmer.indexnotes.data.sync.GoogleAccess
@@ -9,9 +15,11 @@ import fr.tzimmer.indexnotes.data.update.AppUpdates
 import fr.tzimmer.indexnotes.data.update.UpdateState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.io.IOException
 import javax.inject.Inject
+import javax.inject.Singleton
 
 class NoGoogleAccess
   @Inject
@@ -53,6 +61,33 @@ class StoreUpdates
     override fun mayInstall() = false
 
     override fun install(release: AppRelease) = Unit
+
+    override fun cancel() = Unit
+  }
+
+/** A store does not let its apps install others: their pages are opened instead. */
+@Singleton
+class AppPages
+  @Inject
+  constructor(
+    @ApplicationContext private val context: Context,
+  ) : OtherApps {
+    override val installsThem = false
+
+    private val _states = MutableStateFlow(OtherApp.entries.associateWith { presenceOf(context, it) })
+    override val states: StateFlow<Map<OtherApp, OtherAppState>> = _states.asStateFlow()
+
+    override fun refresh() {
+      _states.value = OtherApp.entries.associateWith { presenceOf(context, it) }
+    }
+
+    override fun mayInstall() = false
+
+    override fun look(app: OtherApp) = Unit
+
+    override fun giveUp(app: OtherApp) = Unit
+
+    override fun install(app: OtherApp) = Unit
 
     override fun cancel() = Unit
   }
