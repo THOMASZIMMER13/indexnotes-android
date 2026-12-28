@@ -23,7 +23,7 @@ IndexNotes est une application Android de prise de notes organisées en **dossie
 - **Dictée vocale** en français, ajoutée à la fin de la note.
 - **Partage** du texte et **export Markdown** d'une note.
 - **Verrouillage** d'une note par empreinte, visage ou code du téléphone : ni son texte ni un extrait ne s'affichent avant.
-- **Mise à jour depuis l'app** (version google) : une recherche par jour au plus, à l'ouverture, désactivable. Elle demande à GitHub la dernière version publiée, sans rien envoyer sur l'utilisateur. L'APK reçu doit avoir l'empreinte annoncée, la signature de l'app installée et un numéro plus grand ; Android demande ensuite de confirmer.
+- **Mise à jour depuis l'app** (version google) : une recherche par jour au plus, à l'ouverture, désactivable. Elle lit `update.json`, publié avec chaque version, sans rien envoyer sur l'utilisateur. L'APK reçu doit avoir l'empreinte annoncée, la signature de l'app installée et un numéro plus grand ; Android demande ensuite de confirmer.
 - **Journal lisible** dans l'app (Dossiers partagés, puis « Voir le journal ») : synchronisations et erreurs, sans jeton ni contenu de note.
 
 ### Accessibilité
@@ -77,7 +77,8 @@ Chaque push lance la vérification du format Kotlin, les tests unitaires et Andr
 
 1. Écrire la partie `## <version>` de `NOUVEAUTES.md` ; la version est celle de `gradle.properties` (`indexnotes.version`).
 2. Une fois `main` vérifié par la CI : `git tag v<version>` puis `git push origin v<version>`. La CI construit les deux APK et publie la release, que l'app propose ensuite comme mise à jour.
-3. Augmenter `indexnotes.version` pour la suite.
+3. Dans l'onglet Actions, lancer « Update check » : sur un émulateur, la version d'avant trouve la nouvelle et l'installe vraiment.
+4. Augmenter `indexnotes.version` pour la suite.
 
 Chaque push sur `main` met aussi à jour `indexnotes-latest`, une version d'essai que l'app ne propose jamais.
 

@@ -13,7 +13,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
-import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -80,17 +79,12 @@ class GitHubUpdatesTest {
 
   private fun release(
     tag: String,
-    digest: String? = "sha256:" + sha256Hex(apk),
+    sha256: String? = sha256Hex(apk),
     url: String = "$RELEASES$tag/IndexNotes.apk",
   ): String {
-    val asset = JSONObject().put("name", "IndexNotes.apk").put("size", apk.size).put("browser_download_url", url)
-    if (digest != null) asset.put("digest", digest)
-    val libre = JSONObject().put("name", "IndexNotes-libre.apk").put("size", 1).put("browser_download_url", "x")
-    return JSONObject()
-      .put("tag_name", tag)
-      .put("body", "- Du nouveau")
-      .put("assets", JSONArray().put(libre).put(asset))
-      .toString()
+    val release = JSONObject().put("version", tag.removePrefix("v")).put("notes", "- Du nouveau")
+    if (sha256 != null) release.put("sha256", sha256)
+    return release.put("size", apk.size).put("url", url).toString()
   }
 
   /** The app started again: what it kept is on the disk only. */
@@ -191,8 +185,8 @@ class GitHubUpdatesTest {
     runBlocking {
       val bad =
         listOf(
-          release("v0.3.1", digest = null),
-          release("v0.3.1", digest = "md5:00"),
+          release("v0.3.1", sha256 = null),
+          release("v0.3.1", sha256 = "00"),
           release("v0.3.1", url = "https://github.com/autre/indexnotes-android/releases/download/v0.3.1/IndexNotes.apk"),
           release("v0.3.1", url = "http://github.com/THOMASZIMMER13/indexnotes-android/releases/download/v0.3.1/IndexNotes.apk"),
           "{}",

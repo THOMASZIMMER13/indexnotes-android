@@ -130,8 +130,8 @@ jobs:
             --notes "IndexNotes.apk : Google Drive ou WebDAV. IndexNotes-libre.apk : sans les services Google, WebDAV seulement. Commit ${GITHUB_SHA}" \
             --prerelease
 
-      # The app reads the latest release, with the SHA-256 that GitHub gives of each file. The
-      # release stays hidden until both APKs are there.
+      # The app reads update.json of the latest release. The release stays hidden until all its
+      # files are there.
       - name: Publish the release of a tag
         if: success() && github.ref_type == 'tag'
         env:
@@ -139,7 +139,8 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           tools/ci/release-notes.sh "$version" > "$RUNNER_TEMP/notes.md"
-          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/IndexNotes.apk" "$RUNNER_TEMP/IndexNotes-libre.apk" \
+          tools/ci/update-json.sh "$version" "$RUNNER_TEMP/IndexNotes.apk" "$RUNNER_TEMP/notes.md" > "$RUNNER_TEMP/update.json"
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/IndexNotes.apk" "$RUNNER_TEMP/IndexNotes-libre.apk" "$RUNNER_TEMP/update.json" \
             --verify-tag \
             --latest \
             --title "IndexNotes $version" \

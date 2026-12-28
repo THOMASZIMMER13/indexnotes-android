@@ -68,11 +68,19 @@ def fail(why):
 
 
 def from_settings(expected):
-    for step in ("Plus d'options", "Réglages", "Rechercher une mise à jour"):
+    for step in ("Plus d'options", "Réglages"):
         node = wait_for(step, 20)
         if node is None:
             return None
         tap(node)
+    for _ in range(8):
+        node = wait_for("Rechercher une mise à jour", 3)
+        if node is not None:
+            break
+        adb("shell", "input", "swipe", "540", "1700", "540", "1000", "600")
+    else:
+        return None
+    tap(node)
     return wait_for(rf"Voir la version {re.escape(expected)}", 30)
 
 

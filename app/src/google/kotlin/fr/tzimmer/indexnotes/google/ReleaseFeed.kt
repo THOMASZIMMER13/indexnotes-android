@@ -6,10 +6,14 @@ import org.json.JSONObject
 
 /** Where the versions are published. A file from anywhere else is refused. */
 internal const val RELEASES = "https://github.com/THOMASZIMMER13/indexnotes-android/releases/download/"
-internal const val LATEST = "https://api.github.com/repos/THOMASZIMMER13/indexnotes-android/releases/latest"
-private const val APK = "IndexNotes.apk"
+
+/**
+ * A file published with each release (tools/ci/update-json.sh). Not the API of GitHub, which answers
+ * 60 times an hour for one address: on a mobile network, many phones share theirs.
+ */
+internal const val LATEST = "https://github.com/THOMASZIMMER13/indexnotes-android/releases/latest/download/update.json"
 private const val MAX_BYTES = 200L * 1024 * 1024
-private val SHA256 = Regex("sha256:([0-9a-fA-F]{64})")
+private val SHA256 = Regex("[0-9a-f]{64}")
 private val VERSION = Regex("""^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})(.*)$""")
 
 /**
@@ -33,23 +37,17 @@ internal fun isNewer(
 
 private const val SUFFIX = 4
 
-/** The answer of GitHub about its latest release; null if it lacks the APK or its SHA-256. */
+/** The file that describes the latest release; null if it lacks what is needed to verify the APK. */
 internal fun parseRelease(json: String): AppRelease? =
   try {
     val release = JSONObject(json)
-    val assets = release.getJSONArray("assets")
-    (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull { it.optString("name") == APK }?.let { asset ->
-      val url = asset.getString("browser_download_url")
-      val size = asset.getLong("size")
-      val sha256 = SHA256.matchEntire(asset.optString("digest"))?.groupValues?.get(1)
-      if (sha256 == null || url.startsWith(RELEASES).not() || size !in 1..MAX_BYTES) return null
-      AppRelease(
-        version = release.getString("tag_name").removePrefix("v"),
-        notes = notesOf(release.optString("body")),
-        url = url,
-        size = size,
-        sha256 = sha256.lowercase(),
-      )
+    val url = release.getString("url")
+    val size = release.getLong("size")
+    val sha256 = release.getString("sha256").lowercase()
+    if (SHA256.matches(sha256).not() || url.startsWith(RELEASES).not() || size !in 1..MAX_BYTES) {
+      null
+    } else {
+      AppRelease(release.getString("version"), notesOf(release.optString("notes")), url, size, sha256)
     }
   } catch (_: JSONException) {
     null

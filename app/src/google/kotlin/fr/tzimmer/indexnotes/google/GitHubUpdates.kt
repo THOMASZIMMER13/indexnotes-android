@@ -37,7 +37,7 @@ import javax.inject.Singleton
 /**
  * The updates of the app from its releases on GitHub. The latest one is asked for once a day at
  * most, when the app opens, unless the user turned it off; nothing about the user is sent. The APK
- * must have the SHA-256 that GitHub announces, the signature of the app installed and a higher
+ * must have the SHA-256 published with it, the signature of the app installed and a higher
  * number; Android verifies the signature again, and asks the user before installing.
  */
 @Singleton
@@ -160,13 +160,12 @@ class GitHubUpdates
       }
     }
 
-    /** What GitHub says of the latest release; null when there is none. */
+    /** What is published about the latest release; null when there is none. */
     private fun ask(): String? {
       val request =
         Request
           .Builder()
           .url(LATEST)
-          .header("Accept", "application/vnd.github+json")
           .header("User-Agent", "IndexNotes")
           .build()
       return client.newCall(request).execute().use { response ->

@@ -14,8 +14,6 @@ on:
         description: 'Where the update is looked for: home or settings'
         required: true
         default: 'home'
-  push:
-    branches: ['essai-mise-a-jour']
 
 permissions:
   contents: read
@@ -37,8 +35,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           # as a variable and not in the command: a tag typed by hand is not a piece of script
-          FROM: ${{ inputs.from || 'indexnotes-latest' }}
-          ROUTE: ${{ inputs.route || 'settings' }}
+          FROM: ${{ inputs.from }}
+          ROUTE: ${{ inputs.route }}
         run: |
           gh release download "$FROM" --pattern IndexNotes.apk --dir earlier
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)

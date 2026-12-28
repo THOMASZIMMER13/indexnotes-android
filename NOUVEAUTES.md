@@ -5,6 +5,7 @@ Chaque version publiée a sa partie, lue dans l'app avant d'installer la mise à
 ## 0.3.1
 
 - Le bouton de mise à jour apparaît bien en haut de l'accueil. Dans la version 0.3.0, il fallait passer par les réglages.
+- La recherche d'une mise à jour marche aussi sur les réseaux mobiles où beaucoup de téléphones partagent la même adresse.
 
 ## 0.3.0
 
