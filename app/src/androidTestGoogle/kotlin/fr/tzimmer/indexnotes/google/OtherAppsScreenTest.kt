@@ -6,6 +6,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -82,7 +85,7 @@ class OtherAppsScreenTest {
     rule.onNodeWithText("Annuler").performClick()
     rule.onNodeWithText("Installer Lisio ?").assertDoesNotExist()
     rule.onNodeWithContentDescription("Installer, Lisio").performScrollTo().performClick()
-    rule.onNodeWithText("Installer").performClick()
+    rule.onNode(hasText("Installer") and hasAnyAncestor(isDialog())).performClick()
     assertEquals(listOf("install Lisio"), done)
     // one at a time
     rule.onNodeWithContentDescription("Installer, XFiles").performScrollTo().assertIsNotEnabled()
