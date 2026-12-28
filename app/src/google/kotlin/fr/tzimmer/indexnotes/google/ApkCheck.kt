@@ -42,19 +42,15 @@ internal fun refusal(
     else -> null
   }
 
+// Android 9 reads the certificates of a file only when GET_SIGNATURES is asked for too. The
+// "signatures" field itself is never used: after a key change, it holds the old certificate.
+@Suppress("DEPRECATION")
+private const val ARCHIVE_FLAGS = PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+
 internal fun identityOf(
   context: Context,
   apk: File,
-): ApkIdentity? {
-  val packages = context.packageManager
-  val modern = packages.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNING_CERTIFICATES) ?: return null
-  val identity = identityOf(modern)
-  if (identity.signers.isNotEmpty()) return identity
-  // Android 9 leaves the certificates of a file out of the modern answer
-  @Suppress("DEPRECATION")
-  val old = packages.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNATURES)?.signatures.orEmpty()
-  return identity.copy(signers = old.map { sha256Hex(it.toByteArray()) }.toSet())
-}
+): ApkIdentity? = context.packageManager.getPackageArchiveInfo(apk.path, ARCHIVE_FLAGS)?.let { identityOf(it) }
 
 internal fun installedIdentity(context: Context): ApkIdentity =
   identityOf(context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES))
