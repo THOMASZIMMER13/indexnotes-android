@@ -69,11 +69,12 @@ class UpdateProposalTest {
   }
 
   private val updates = FakeUpdates()
+  private val model = UpdateViewModel(updates)
 
   @Test
   fun atTheOpeningTheWindowComesByItself() {
     rule.enableAccessibilityChecks()
-    rule.setContent { IndexNotesTheme { UpdateCard(UpdateViewModel(updates)) } }
+    rule.setContent { IndexNotesTheme { UpdateCard(model) } }
     rule.runOnIdle { updates.onOpened() }
     rule.onNodeWithText("La version 0.4.0 est disponible").assertIsDisplayed()
     rule.onNodeWithText("Installer").performClick()
@@ -83,7 +84,7 @@ class UpdateProposalTest {
 
   @Test
   fun putOffItIsNoLongerOnTheHomeScreen() {
-    rule.setContent { IndexNotesTheme { UpdateCard(UpdateViewModel(updates)) } }
+    rule.setContent { IndexNotesTheme { UpdateCard(model) } }
     rule.runOnIdle { updates.onOpened() }
     rule.onNodeWithText("Plus tard").performClick()
     rule.onNodeWithText("Installer la version 0.4.0").assertDoesNotExist()
@@ -93,7 +94,7 @@ class UpdateProposalTest {
   fun askedInTheSettingsTheWindowOpensAndTheButtonStaysJustAfter() {
     rule.setContent {
       IndexNotesTheme {
-        Column(modifier = Modifier.verticalScroll(rememberScrollState())) { UpdateSection(UpdateViewModel(updates)) }
+        Column(modifier = Modifier.verticalScroll(rememberScrollState())) { UpdateSection(model) }
       }
     }
     rule.onNodeWithText("Rechercher une mise à jour").performScrollTo().performClick()
