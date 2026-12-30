@@ -61,7 +61,7 @@ fun UpdateCard(viewModel: UpdateViewModel = hiltViewModel()) {
   val putOff by updates.putOff.collectAsStateWithLifecycle()
   val release = state.release ?: return
   if (release.version == putOff && state is UpdateState.Available) return
-  UpdateProgress(updates, state, seeLabel = stringResource(R.string.update_card, release.version), modifier = Modifier.padding(16.dp))
+  UpdateProgress(updates, state, modifier = Modifier.padding(16.dp))
 }
 
 /** In « À propos »: the version, and the updates where the app does them itself. */
@@ -74,13 +74,6 @@ fun UpdateSection(viewModel: UpdateViewModel = hiltViewModel()) {
     val automatic by updates.automatic.collectAsStateWithLifecycle()
     val announce = rememberAnnouncer()
     val resources = LocalResources.current
-    val version = state.release?.version
-    UpdateProgress(
-      updates = updates,
-      state = state,
-      seeLabel = version?.let { stringResource(R.string.update_see, it) }.orEmpty(),
-      modifier = Modifier.padding(horizontal = 16.dp),
-    )
     if (state is UpdateState.Downloading || state is UpdateState.Installing) {
       Unit
     } else {
@@ -93,6 +86,8 @@ fun UpdateSection(viewModel: UpdateViewModel = hiltViewModel()) {
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
       ) { Text(stringResource(R.string.update_check)) }
     }
+    // after the button that asks for it: TalkBack finds the answer by going forward
+    UpdateProgress(updates, state, modifier = Modifier.padding(horizontal = 16.dp))
     Row(
       verticalAlignment = Alignment.CenterVertically,
       modifier =
@@ -113,17 +108,17 @@ fun UpdateSection(viewModel: UpdateViewModel = hiltViewModel()) {
   }
 }
 
-/** Where the update stands, in words, with the button that goes with it. */
+/** Where the update stands, in words, with the button that goes with it, and the window that proposes it. */
 @Composable
 private fun UpdateProgress(
   updates: AppUpdates,
   state: UpdateState,
-  seeLabel: String,
   modifier: Modifier = Modifier,
 ) {
   val announce = rememberAnnouncer()
   val resources = LocalResources.current
-  var reading by remember { mutableStateOf<AppRelease?>(null) }
+  var opened by remember { mutableStateOf<AppRelease?>(null) }
+  val proposed by updates.proposed.collectAsStateWithLifecycle()
   val status = statusOf(state)
   // said at each quarter and at each step, not at each percent
   var said by remember { mutableStateOf(stepOf(state)) }
@@ -152,25 +147,31 @@ private fun UpdateProgress(
       }
 
       release != null -> {
-        Button(onClick = { reading = release }, modifier = Modifier.heightIn(min = 48.dp)) { Text(seeLabel) }
+        Button(onClick = { opened = release }, modifier = Modifier.heightIn(min = 48.dp)) {
+          Text(stringResource(R.string.update_install_version, release.version))
+        }
       }
     }
   }
 
-  reading?.let { release ->
+  val close = {
+    opened = null
+    updates.proposalAnswered()
+  }
+  (opened ?: proposed)?.let { release ->
     UpdateDialog(
       release = release,
       mayInstall = updates::mayInstall,
       onInstall = {
-        reading = null
+        close()
         updates.install(release)
       },
       onLater = {
-        reading = null
+        close()
         updates.putOff(release)
         announce(resources.getString(R.string.update_put_off))
       },
-      onDismiss = { reading = null },
+      onDismiss = close,
     )
   }
 }

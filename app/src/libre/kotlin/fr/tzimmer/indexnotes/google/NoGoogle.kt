@@ -49,6 +49,9 @@ class StoreUpdates
     override val state: StateFlow<UpdateState> = MutableStateFlow(UpdateState.Idle)
     override val automatic: StateFlow<Boolean> = MutableStateFlow(false)
     override val putOff: StateFlow<String?> = MutableStateFlow(null)
+    override val proposed: StateFlow<AppRelease?> = MutableStateFlow(null)
+
+    override fun proposalAnswered() = Unit
 
     override fun setAutomatic(enabled: Boolean) = Unit
 

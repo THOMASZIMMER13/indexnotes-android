@@ -81,6 +81,15 @@ interface AppUpdates {
   /** The version that the user put off: no longer shown on the home screen, only in the settings. */
   val putOff: StateFlow<String?>
 
+  /**
+   * The version to propose now, in a window with « Installer »: each time the user asked for it,
+   * and once for each version when it was found by itself.
+   */
+  val proposed: StateFlow<AppRelease?>
+
+  /** The window was shown and closed, whatever the answer. */
+  fun proposalAnswered()
+
   fun setAutomatic(enabled: Boolean)
 
   /** The app was opened. */

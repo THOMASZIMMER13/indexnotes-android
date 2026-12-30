@@ -67,6 +67,22 @@ class GitHubUpdates
     private val _putOff = MutableStateFlow(prefs.getString(KEY_PUT_OFF, null))
     override val putOff: StateFlow<String?> = _putOff.asStateFlow()
 
+    private val _proposed = MutableStateFlow<AppRelease?>(null)
+    override val proposed: StateFlow<AppRelease?> = _proposed.asStateFlow()
+
+    override fun proposalAnswered() {
+      _proposed.value?.let { release -> prefs.edit { putString(KEY_PROPOSED, release.version) } }
+      _proposed.value = null
+    }
+
+    /** Found by itself: proposed until the window was answered once for this version. */
+    private fun propose(
+      release: AppRelease,
+      asked: Boolean,
+    ) {
+      if (asked || prefs.getString(KEY_PROPOSED, null) != release.version) _proposed.value = release
+    }
+
     override fun setAutomatic(enabled: Boolean) {
       prefs.edit { putBoolean(KEY_AUTOMATIC, enabled) }
       _automatic.value = enabled
@@ -95,7 +111,12 @@ class GitHubUpdates
         if (before != null) announcer.announce(context.getString(R.string.update_done, installedVersion))
       }
       // the version found earlier today, after the app was closed
-      if (_state.value == UpdateState.Idle) known()?.let { _state.value = UpdateState.Available(it) }
+      if (_state.value == UpdateState.Idle) {
+        known()?.let {
+          _state.value = UpdateState.Available(it)
+          propose(it, asked = false)
+        }
+      }
       val now = clock()
       val next = prefs.getLong(KEY_NEXT, 0)
       // "next" further than a day away: the clock of the phone was changed
@@ -130,12 +151,7 @@ class GitHubUpdates
           isNewer(found.version, installedVersion) -> {
             prefs.edit { putString(KEY_ANSWER, answer) }
             _state.value = UpdateState.Available(found)
-            // by itself, said once for each version
-            if (asked || prefs.getString(KEY_SAID, null) != found.version) {
-              prefs.edit { putString(KEY_SAID, found.version) }
-              val text = if (asked) R.string.update_available else R.string.update_available_home
-              announcer.announce(context.getString(text, found.version))
-            }
+            propose(found, asked)
           }
 
           else -> {
@@ -232,7 +248,7 @@ class GitHubUpdates
       const val KEY_PUT_OFF = "putOff"
       const val KEY_NEXT = "next"
       const val KEY_ANSWER = "answer"
-      const val KEY_SAID = "said"
+      const val KEY_PROPOSED = "proposed"
       const val KEY_VERSION = "version"
       const val HOUR_MS = 60L * 60 * 1000
       const val DAY_MS = 24 * HOUR_MS

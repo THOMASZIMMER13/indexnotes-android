@@ -649,9 +649,7 @@
     <string name="update_checking">Recherche en cours</string>
     <string name="update_none">IndexNotes est à jour</string>
     <string name="update_available">La version %1$s est disponible</string>
-    <string name="update_available_home">La version %1$s d\'IndexNotes est disponible, en haut de l\'accueil</string>
-    <string name="update_see">Voir la version %1$s</string>
-    <string name="update_card">Mise à jour disponible, version %1$s</string>
+    <string name="update_install_version">Installer la version %1$s</string>
     <string name="update_automatic">Rechercher chaque jour</string>
     <string name="update_automatic_detail">À l\'ouverture de l\'application, une fois par jour au plus, sur GitHub. Rien sur vous ni sur vos notes n\'est envoyé.</string>
     <string name="update_automatic_on">Recherche des mises à jour activée</string>

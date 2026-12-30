@@ -2,6 +2,11 @@
 
 Chaque version publiée a sa partie, lue dans l'app avant d'installer la mise à jour. Une ligne par nouveauté.
 
+## 0.3.5
+
+- Quand une nouvelle version est trouvée, une fenêtre propose tout de suite de l'installer, à l'ouverture comme dans les réglages.
+- Le bouton s'appelle maintenant « Installer la version », et se trouve juste après « Rechercher une mise à jour ».
+
 ## 0.3.4
 
 - Sur Android 9, JellyAccess s'installe de nouveau depuis « Mes autres applications ». Rien ne change sur les versions plus récentes d'Android.

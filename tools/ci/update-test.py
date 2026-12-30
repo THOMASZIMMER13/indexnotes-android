@@ -22,7 +22,20 @@ def from_settings(expected):
     if node is None:
         return None
     tap(node)
-    return scroll_to(rf"Voir la version {re.escape(expected)}", 4)
+    return proposal(rf"Voir la version {re.escape(expected)}", 30)
+
+
+def proposal(button, seconds):
+    """« Installer », in the window that comes by itself; before 0.3.5, a button opened it."""
+    # "Plus tard" is only in the window: the settings have other buttons named "Installer"
+    node = wait_for(f"Plus tard|{button}", seconds)
+    if node is None:
+        return None
+    if node.get("text") != "Plus tard":
+        tap(node)
+        if wait_for("Plus tard", 20) is None:
+            return None
+    return wait_for("Installer", 20)
 
 
 def main():
@@ -37,8 +50,11 @@ def main():
         adb("shell", "pm", "clear", APP)
         adb("shell", "appops", "set", APP, "REQUEST_INSTALL_PACKAGES", "allow")
         adb("shell", "am", "start", "-W", "-n", f"{APP}/{APP}.MainActivity")
-        card = from_settings(expected) if route == "settings" else wait_for(rf"Mise à jour disponible, version {re.escape(expected)}", 45)
-        if card is not None:
+        if route == "settings":
+            install = from_settings(expected)
+        else:
+            install = proposal(rf"Mise à jour disponible, version {re.escape(expected)}", 45)
+        if install is not None:
             break
         print("GitHub:", subprocess.run(["curl", "-s", "https://api.github.com/rate_limit"], capture_output=True, text=True).stdout[-200:])
         time.sleep(60)
@@ -46,10 +62,6 @@ def main():
         fail("The update was not found")
     print("Found from the", route)
 
-    tap(card)
-    install = wait_for("Installer", 20)
-    if install is None:
-        fail("The news are not shown")
     print("News:", texts(screen()))
     tap(install)
 
@@ -72,7 +84,7 @@ def main():
     time.sleep(8)
     if "FATAL EXCEPTION" in adb("logcat", "-d") or not adb("shell", "pidof", APP).strip():
         fail("The new version does not start")
-    if any("Mise à jour disponible" in t for t in texts(screen())):
+    if any("Mise à jour disponible" in t or "Installer la version" in t for t in texts(screen())):
         fail("The update is still proposed")
     print("The new version starts, and proposes nothing more")
 

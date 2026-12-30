@@ -142,6 +142,38 @@ class GitHubUpdatesTest {
     }
 
   @Test
+  fun aVersionFoundByItselfIsProposedUntilItIsAnswered() =
+    runBlocking {
+      val updates = start()
+      updates.openedNow()
+      assertEquals("0.3.1", updates.proposed.value?.version)
+      // closed before the window was seen: proposed again
+      val again = start()
+      again.openedNow()
+      assertEquals("0.3.1", again.proposed.value?.version)
+      again.proposalAnswered()
+      assertNull(again.proposed.value)
+      now += 25 * 3_600_000L
+      val nextDay = start()
+      nextDay.openedNow()
+      assertNull(nextDay.proposed.value)
+      assertEquals(
+        "0.3.1",
+        nextDay.state.value.release
+          ?.version,
+      )
+      // the user asks: always proposed
+      nextDay.look(asked = true)
+      assertEquals("0.3.1", nextDay.proposed.value?.version)
+      nextDay.proposalAnswered()
+      // and a later version too
+      answer = release("v0.3.2")
+      now += 25 * 3_600_000L
+      nextDay.openedNow()
+      assertEquals("0.3.2", nextDay.proposed.value?.version)
+    }
+
+  @Test
   fun turnedOffItAsksNothingByItself() =
     runBlocking {
       start().setAutomatic(false)
