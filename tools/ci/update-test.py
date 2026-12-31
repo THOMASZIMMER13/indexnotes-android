@@ -16,6 +16,12 @@ from device import APP, adb, fail, installed, open_settings, prepare, screen, sc
 
 
 def from_settings(expected):
+    # since 0.3.5 the window first comes on the home screen: put off, then asked for in the settings
+    later = wait_for("Plus tard", 25, quiet=True)
+    if later is not None:
+        tap(later)
+        print("Put off on the home screen")
+        time.sleep(2)
     if not open_settings():
         return None
     node = scroll_to("Rechercher une mise à jour")
