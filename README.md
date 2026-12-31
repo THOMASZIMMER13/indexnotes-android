@@ -1,88 +1,60 @@
 # IndexNotes
 
-[![Build IndexNotes](https://github.com/THOMASZIMMER13/indexnotes-android/actions/workflows/build.yml/badge.svg)](https://github.com/THOMASZIMMER13/indexnotes-android/actions/workflows/build.yml)
+Application Android de prise de notes, rangées en dossiers et sous-dossiers comme dans l'app Notes d'iOS, et pensée d'abord pour **TalkBack**.
+Logiciel libre, sans publicité ni pistage. L'interface est en français.
 
-IndexNotes est une application Android de prise de notes organisées en **dossiers et sous-dossiers**, sur le modèle de l'app Notes d'iOS, pensée pour être utilisée **entièrement au lecteur d'écran** (TalkBack et autres), et synchronisée avec Google Drive ou un serveur WebDAV.
+## Installer
 
-> Projet en cours de développement.
+Android 9 minimum. Toujours la dernière version :
 
-## Fonctionnalités
+- [IndexNotes](https://github.com/THOMASZIMMER13/indexnotes-android/releases/latest/download/IndexNotes.apk) (14 Mo) : la version conseillée, avec Google Drive ou un serveur WebDAV ;
+- [IndexNotes libre](https://github.com/THOMASZIMMER13/indexnotes-android/releases/latest/download/IndexNotes-libre.apk) (14 Mo) : sans aucun composant de Google, donc sans Google Drive, sans partage de dossiers et sans lecture du texte des photos.
 
-### Disponibles
-- **Écran principal** : « Toutes les notes » avec leur nombre, l'arborescence des dossiers et sous-dossiers, la section « Dossiers partagés ».
-- **Mode « Modifier »** : renommer, déplacer et supprimer les dossiers, créer des sous-dossiers. Ces actions sont aussi dans le menu d'actions de TalkBack sur chaque dossier.
-- **Liste des notes** d'un dossier ou de toutes les notes, triée par date de modification, date de création ou titre ; les notes épinglées restent en tête.
-- **Recherche** en direct dans les titres et le texte, sans tenir compte des accents ni des majuscules.
-- **Éditeur** avec enregistrement automatique ; déplacer ou supprimer une note avec confirmation.
-- **Hors ligne** : tout est enregistré sur le téléphone.
-- **Synchronisation Google Drive** : connexion avec le compte Google (accès limité aux seuls fichiers d'IndexNotes), un dossier « IndexNotes » dans votre Drive avec un fichier JSON par note et par dossier. Synchronisation à l'ouverture, quelques secondes après chaque modification, au retour du réseau et à la demande ; deux modifications d'une même note sont fusionnées quand elles touchent des lignes différentes, sinon les deux versions sont gardées. Un fichier absent de Drive est renvoyé, jamais effacé du téléphone : seule une suppression faite par l'utilisateur supprime. États affichés et lus par TalkBack : non connecté, en cours, synchronisé, hors ligne, erreur.
+Les nouveautés de chaque version sont dans la [page des versions](https://github.com/THOMASZIMMER13/indexnotes-android/releases).
 
-- **Synchronisation WebDAV**, au choix à la place de Google Drive : NAS Synology, Nextcloud, pCloud ou tout serveur WebDAV en https. Mêmes règles ; le mot de passe reste chiffré sur le téléphone. Le partage de dossiers entre personnes demande Google Drive.
-- **Supprimées récemment** : dossiers et notes supprimés gardés 30 jours, avec restauration ou suppression définitive (aussi sur Drive).
-- **Listes à cocher** dans une note (format Markdown `- [ ]`), cochées d'un double-tap avec TalkBack.
-- **Dictée vocale** en français, ajoutée à la fin de la note.
-- **Partage** du texte et **export Markdown** d'une note.
-- **Verrouillage** d'une note par empreinte, visage ou code du téléphone : ni son texte ni un extrait ne s'affichent avant.
-- **Mise à jour depuis l'app** (version google) : une recherche par jour au plus, à l'ouverture, désactivable. Elle lit `update.json`, publié avec chaque version, sans rien envoyer sur l'utilisateur. L'APK reçu doit avoir l'empreinte annoncée, la signature de l'app installée et un numéro plus grand ; Android demande ensuite de confirmer.
-- **À propos** : la version, la licence, et les autres applications de l'auteur (XFiles, Lisio, JellyAccess). La version google les installe depuis leurs releases, en vérifiant leur signature ; la version libre ouvre leur page. La liste est dans l'app : rien n'est demandé au réseau avant d'appuyer.
-- **Journal lisible** dans l'app (Dossiers partagés, puis « Voir le journal ») : synchronisations et erreurs, sans jeton ni contenu de note.
+La version conseillée propose ensuite elle-même ses mises à jour, à l'ouverture. Pour la version libre, il faut télécharger le nouveau fichier et l'installer par-dessus l'ancien : les notes sont gardées.
 
-### Accessibilité
-- Chaque élément est lu avec un libellé clair en français : « Travail, 3 notes », « Projets, sous-dossier de niveau 2, 2 notes », « Courses, modifiée il y a 5 minutes, début du texte ».
-- Actions TalkBack sur chaque note (épingler, déplacer, supprimer) et chaque dossier.
-- Titres de section pour naviguer vite, annonces vocales des actions (dossier créé, note déplacée, tri changé…).
-- Cibles tactiles d'au moins 48 dp, couleurs à fort contraste, thème clair et sombre.
+Aucun compte n'est nécessaire : sans synchronisation, tout reste sur le téléphone.
 
-- **Partage de dossiers entre personnes** sur Google Drive, chiffré si on le souhaite.
-- **Chiffrement** des notes verrouillées avant leur envoi sur Drive, avec un code de récupération.
-- **Pièces jointes et notes vocales** (écran éteint compris), texte des photos lu sur le téléphone, transcription sur le téléphone avec Whisper ou avec votre clé Gemini.
-- **Sauvegardes** complètes en ZIP (notes, pièces jointes, versions), chiffrées par mot de passe, à la demande ou chaque semaine.
+## Accessibilité
 
-> Une note verrouillée n'est lisible sur Google Drive par personne, une fois le chiffrement configuré ; sinon elle reste sur le téléphone.
+- Chaque note est un seul élément, avec le niveau de détail de votre choix : titre seul, titre et date, ou début du texte en plus.
+- Les actions d'une note ou d'un dossier sont dans le menu des actions de TalkBack.
+- Des titres pour naviguer vite, et une annonce courte après chaque action.
+- Un mode lecture, pour parcourir une note par ses titres.
+- Des raccourcis pour clavier, dont Ctrl+K, qui ouvre la liste des commandes.
 
-## Architecture
+## Fonctions
 
-- **Kotlin**, **Jetpack Compose** (Material 3), **MVVM** avec `StateFlow`, **Hilt**.
-- **Room** : la base locale est la source de vérité ; Google Drive ou le serveur WebDAV n'en est qu'une copie synchronisée.
-- `domain/` : les règles métier en Kotlin pur (recherche, tri, arborescence), testées sans téléphone.
-- `data/` : la base Room et le dépôt de données.
-- `ui/` : un écran par dossier (principal, liste des notes, éditeur) avec son ViewModel.
+- **Rangement** : dossiers, sous-dossiers, étiquettes, notes épinglées, corbeille gardée 30 jours.
+- **Écriture** : titres, listes à cocher, liens entre notes, dictée, versions précédentes d'une note.
+- **Recherche** dans les titres et le texte, sans tenir compte des accents, avec des filtres.
+- **Tâches et rappels** : toutes les cases à cocher en attente réunies sur un écran, et une notification à l'heure choisie.
+- **Pièces jointes et notes vocales**, avec transcription sur le téléphone (Whisper).
+- **Synchronisation** facultative avec Google Drive ou un serveur WebDAV : NAS Synology, Nextcloud et autres.
+- **Partage de dossiers** entre personnes, par Google Drive.
+- **Notes verrouillées** par empreinte, visage ou code du téléphone.
+- **Sauvegardes** complètes en ZIP, et **import** depuis Google Keep, Markdown, texte ou HTML.
+- **Widget** avec « Nouvelle note » et les notes épinglées.
 
-## Deux versions
+Pour aller plus loin : [fonctions en détail](docs/FONCTIONS.md).
 
-- **google** (`IndexNotes.apk`) : Google Drive ou WebDAV, lecture du texte des photos.
-- **libre** (`IndexNotes-libre.apk`, identifiant `fr.tzimmer.indexnotes.libre`) : sans aucune bibliothèque de Google Play, donc WebDAV seulement et sans lecture des photos. Elle s'installe à côté de l'autre ; les notes passent de l'une à l'autre par une sauvegarde ZIP ou le même serveur WebDAV.
+## Sécurité et vie privée
 
-Ce qui dépend de Google est dans `app/src/google`, son remplaçant dans `app/src/libre`. La CI refuse une version libre qui contiendrait les services Google.
+- Aucune donnée n'est envoyée à l'auteur.
+- Sur Google Drive, l'app ne voit que ses propres fichiers.
+- Si une note a changé sur deux appareils, les deux textes sont fusionnés, ou gardés tous les deux.
+- Une note verrouillée est chiffrée avant d'être synchronisée. Tant que le chiffrement n'est pas configuré, elle reste sur le téléphone.
+- **Limite** : les autres notes ne sont pas chiffrées par IndexNotes sur Google Drive ou sur votre serveur.
+- **Limite** : une sauvegarde sans mot de passe est lisible par qui obtient le fichier, notes verrouillées comprises.
 
-## Construire
+Le détail est dans [Sécurité et autorisations](docs/SECURITE.md).
 
-```
-./gradlew assembleGoogleDebug  # version de développement (ou assembleLibreDebug)
-./gradlew assembleRelease      # les deux versions signées (clés dans les secrets de la CI)
-./gradlew testGoogleDebugUnitTest
-```
+## Participer
 
-La transcription sur le téléphone (whisper.cpp, en C++) n'est compilée que sur la CI, ou avec `-Pwhisper` ; elle demande alors le NDK et CMake :
-
-```
-./gradlew assembleGoogleDebug -Pwhisper
-tools/whisper-check/run.sh   # une vraie transcription sur l'ordinateur, avec le pont natif de l'app
-```
-
-Les tests de synchronisation (`app/src/androidTest/…/sync`) font vivre plusieurs téléphones simulés autour d'un faux Google Drive et d'un faux serveur WebDAV : coupures réseau à chaque requête, suppressions croisées, milliers d'actions au hasard. Ils tournent sur l'émulateur de la CI.
-
-Chaque push lance la vérification du format Kotlin, les tests unitaires et Android Lint, puis construit l'APK.
-
-## Publier une version
-
-1. Écrire la partie `## <version>` de `NOUVEAUTES.md` ; la version est celle de `gradle.properties` (`indexnotes.version`).
-2. Une fois `main` vérifié par la CI : `git tag v<version>` puis `git push origin v<version>`. La CI construit les deux APK et publie la release, que l'app propose ensuite comme mise à jour.
-3. Dans l'onglet Actions, lancer « Update check » : sur un émulateur, la version d'avant trouve la nouvelle et l'installe vraiment.
-4. Augmenter `indexnotes.version` pour la suite.
-
-Chaque push sur `main` met aussi à jour `indexnotes-latest`, une version d'essai que l'app ne propose jamais.
+- Signaler un problème ou proposer une idée : [page des tickets](https://github.com/THOMASZIMMER13/indexnotes-android/issues).
+- [Compiler et publier](docs/COMPILER.md), pour les développeurs.
 
 ## Licence
 
-© 2026 Thomas Zimmer. IndexNotes est un logiciel libre : il peut être redistribué et modifié selon les termes de la licence publique générale GNU, version 3 ([LICENSE](LICENSE)). Il est fourni sans aucune garantie.
+GPL-3.0, voir [LICENSE](LICENSE).
