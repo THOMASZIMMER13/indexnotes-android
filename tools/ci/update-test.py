@@ -26,7 +26,7 @@ def from_settings(expected):
 
 
 def proposal(button, seconds):
-    """« Installer », in the window that comes by itself; before 0.3.5, a button opened it."""
+    """The button of the window that comes by itself; before 0.3.5, another button opened it."""
     # "Plus tard" is only in the window: the settings have other buttons named "Installer"
     node = wait_for(f"Plus tard|{button}", seconds)
     if node is None:
@@ -35,7 +35,8 @@ def proposal(button, seconds):
         tap(node)
         if wait_for("Plus tard", 20) is None:
             return None
-    return wait_for("Installer", 20)
+    # "Installer" until 0.3.5
+    return wait_for("Mettre à jour|Installer", 20)
 
 
 def main():
@@ -84,7 +85,7 @@ def main():
     time.sleep(8)
     if "FATAL EXCEPTION" in adb("logcat", "-d") or not adb("shell", "pidof", APP).strip():
         fail("The new version does not start")
-    if any("Mise à jour disponible" in t or "Installer la version" in t for t in texts(screen())):
+    if any("Mise à jour disponible" in t or "Installer la version" in t or "Mettre à jour vers" in t for t in texts(screen())):
         fail("The update is still proposed")
     print("The new version starts, and proposes nothing more")
 

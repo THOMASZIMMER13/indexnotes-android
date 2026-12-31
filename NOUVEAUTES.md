@@ -2,6 +2,10 @@
 
 Chaque version publiée a sa partie, lue dans l'app avant d'installer la mise à jour. Une ligne par nouveauté.
 
+## 0.3.6
+
+- Dans la fenêtre d'une nouvelle version, le bouton s'appelle maintenant « Mettre à jour ».
+
 ## 0.3.5
 
 - Quand une nouvelle version est trouvée, une fenêtre propose tout de suite de l'installer, à l'ouverture comme dans les réglages.

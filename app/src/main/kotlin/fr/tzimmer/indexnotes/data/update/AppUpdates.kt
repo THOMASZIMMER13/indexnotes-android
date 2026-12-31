@@ -82,7 +82,7 @@ interface AppUpdates {
   val putOff: StateFlow<String?>
 
   /**
-   * The version to propose now, in a window with « Installer »: each time the user asked for it,
+   * The version to propose now, in a window with « Mettre à jour »: each time the user asked for it,
    * and once for each version when it was found by itself.
    */
   val proposed: StateFlow<AppRelease?>

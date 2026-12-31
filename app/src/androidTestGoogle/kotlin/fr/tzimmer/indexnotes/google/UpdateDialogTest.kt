@@ -42,14 +42,14 @@ class UpdateDialogTest {
     show(allowed = true)
     rule.onNodeWithText("La version 0.3.1 est disponible").assertIsDisplayed()
     release.notes.forEach { rule.onNodeWithText(it).assertIsDisplayed() }
-    rule.onNodeWithText("Installer").performClick()
+    rule.onNodeWithText("Mettre à jour").performClick()
     assertEquals(listOf("install"), done)
   }
 
   @Test
   fun withoutThePermissionItIsExplainedFirst() {
     show(allowed = false)
-    rule.onNodeWithText("Installer").performClick()
+    rule.onNodeWithText("Mettre à jour").performClick()
     rule.onNodeWithText("Autoriser l'installation").assertIsDisplayed()
     rule.onNodeWithText("Annuler").performClick()
     rule.onNodeWithText("Plus tard").performClick()

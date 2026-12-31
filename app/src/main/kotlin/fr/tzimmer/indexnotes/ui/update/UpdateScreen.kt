@@ -148,7 +148,7 @@ private fun UpdateProgress(
 
       release != null -> {
         Button(onClick = { opened = release }, modifier = Modifier.heightIn(min = 48.dp)) {
-          Text(stringResource(R.string.update_install_version, release.version))
+          Text(stringResource(R.string.update_to_version, release.version))
         }
       }
     }
@@ -209,7 +209,7 @@ internal fun messageOf(problem: UpdateProblem): Int =
     UpdateProblem.REFUSED -> R.string.update_error_refused
   }
 
-/** The news of a version, one line at a time for TalkBack, then « Installer » or « Plus tard ». */
+/** The news of a version, one line at a time for TalkBack, then « Mettre à jour » or « Plus tard ». */
 @Composable
 fun UpdateDialog(
   release: AppRelease,
@@ -241,7 +241,7 @@ fun UpdateDialog(
       }
     },
     confirmButton = {
-      TextButton(onClick = { whenAllowed(onInstall) }) { Text(stringResource(R.string.update_install)) }
+      TextButton(onClick = { whenAllowed(onInstall) }) { Text(stringResource(R.string.update_now)) }
     },
     dismissButton = { TextButton(onClick = onLater) { Text(stringResource(R.string.update_later)) } },
   )

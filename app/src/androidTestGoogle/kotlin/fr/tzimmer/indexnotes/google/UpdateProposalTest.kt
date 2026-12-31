@@ -26,7 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** An update found is proposed with « Installer », without the user having to look for a button. */
+/** An update found is proposed with « Mettre à jour », without the user having to look for a button. */
 @RunWith(AndroidJUnit4::class)
 class UpdateProposalTest {
   @get:Rule
@@ -77,7 +77,7 @@ class UpdateProposalTest {
     rule.setContent { IndexNotesTheme { UpdateCard(model) } }
     rule.runOnIdle { updates.onOpened() }
     rule.onNodeWithText("La version 0.4.0 est disponible").assertIsDisplayed()
-    rule.onNodeWithText("Installer").performClick()
+    rule.onNodeWithText("Mettre à jour").performClick()
     assertEquals(listOf("0.4.0"), updates.done)
     rule.onNodeWithText("La version 0.4.0 est disponible").assertDoesNotExist()
   }
@@ -87,7 +87,7 @@ class UpdateProposalTest {
     rule.setContent { IndexNotesTheme { UpdateCard(model) } }
     rule.runOnIdle { updates.onOpened() }
     rule.onNodeWithText("Plus tard").performClick()
-    rule.onNodeWithText("Installer la version 0.4.0").assertDoesNotExist()
+    rule.onNodeWithText("Mettre à jour vers la version 0.4.0").assertDoesNotExist()
   }
 
   @Test
@@ -101,10 +101,10 @@ class UpdateProposalTest {
     rule.onNodeWithText("La version 0.4.0 est disponible").assertIsDisplayed()
     rule.onNodeWithText("Plus tard").performClick()
     val check = rule.onNodeWithText("Rechercher une mise à jour").getUnclippedBoundsInRoot()
-    val install = rule.onNodeWithText("Installer la version 0.4.0").getUnclippedBoundsInRoot()
+    val install = rule.onNodeWithText("Mettre à jour vers la version 0.4.0").getUnclippedBoundsInRoot()
     assertTrue(install.top >= check.bottom)
-    rule.onNodeWithText("Installer la version 0.4.0").performScrollTo().performClick()
-    rule.onNodeWithText("Installer").performClick()
+    rule.onNodeWithText("Mettre à jour vers la version 0.4.0").performScrollTo().performClick()
+    rule.onNodeWithText("Mettre à jour").performClick()
     assertEquals(listOf("0.4.0"), updates.done)
   }
 }
