@@ -46,9 +46,10 @@ Pour aller plus loin : [fonctions en détail](docs/FONCTIONS.md).
 - Si une note a changé sur deux appareils, les deux textes sont fusionnés, ou gardés tous les deux.
 - Une note verrouillée est chiffrée avant d'être synchronisée. Tant que le chiffrement n'est pas configuré, elle reste sur le téléphone.
 - **Limite** : les autres notes ne sont pas chiffrées par IndexNotes sur Google Drive ou sur votre serveur.
+- **Limite** : dans la version conseillée, le composant de Google qui lit le texte des photos peut envoyer à Google des données techniques, jamais la photo. La version libre ne le contient pas.
 - **Limite** : une sauvegarde sans mot de passe est lisible par qui obtient le fichier, notes verrouillées comprises.
 
-Le détail est dans [Sécurité et autorisations](docs/SECURITE.md).
+Le détail est dans [Sécurité et autorisations](docs/SECURITE.md) et dans la [politique de confidentialité](https://thomaszimmer13.github.io/indexnotes-site/confidentialite.html).
 
 ## Participer
 

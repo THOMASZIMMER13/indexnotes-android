@@ -1,6 +1,6 @@
 # Sécurité et autorisations
 
-Le résumé est dans le [README](../README.md).
+Le résumé est dans le [README](../README.md). Voir aussi la [politique de confidentialité](https://thomaszimmer13.github.io/indexnotes-site/confidentialite.html).
 
 ## Autorisations demandées
 
@@ -19,6 +19,8 @@ Rien n'est envoyé à l'auteur : ni statistiques, ni rapports de plantage. L'app
 - **Hugging Face**, pour télécharger un modèle Whisper que vous avez choisi ;
 - **Google Gemini**, si vous enregistrez votre clé et demandez une transcription ;
 - **GitHub** (version google), une fois par jour au plus pour chercher une mise à jour, ou pour installer une autre application. La recherche quotidienne se désactive dans les réglages.
+
+S'y ajoute **ML Kit** (version google), le composant de Google qui lit le texte des photos. La lecture se fait sur le téléphone, mais ML Kit peut envoyer à Google des [données techniques](https://developers.google.com/ml-kit/android-data-disclosure) : modèle du téléphone, identifiant, durées, erreurs. Jamais la photo ni le texte.
 
 La dictée passe par le service vocal du téléphone, qui a ses propres règles.
 
